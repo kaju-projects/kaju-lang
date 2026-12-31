@@ -2,17 +2,17 @@
   "name": "kaju",
   "displayName": "kaju",
   "description": "Suporte à linguagem kaju: realce de sintaxe, snippets e configuração de edição (linguagem interpretada, em português).",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "publisher": "KaJu",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/KaJu-OpenSource-APIs/KaJu-Lang.git",
+    "url": "https://github.com/kaju-projects/kaju-lang.git",
     "directory": "editores/vscode-kaju"
   },
-  "homepage": "https://github.com/KaJu-OpenSource-APIs/KaJu-Lang",
+  "homepage": "https://github.com/kaju-projects/kaju-lang",
   "bugs": {
-    "url": "https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/issues"
+    "url": "https://github.com/kaju-projects/kaju-lang/issues"
   },
   "keywords": [
     "kaju",
@@ -43,8 +43,8 @@
         ],
         "configuration": "./language-configuration.json",
         "icon": {
-          "light": "./icons/kaju.png",
-          "dark": "./icons/kaju.png"
+          "light": "./icons/arquivo-claro.svg",
+          "dark": "./icons/arquivo-escuro.svg"
         }
       }
     ],
