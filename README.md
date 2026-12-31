@@ -1,61 +1,82 @@
 <div align="center">
 
-<img src="editores/vscode-kaju/icons/kaju.png" alt="Logo do kaju" width="160">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/horizontal/transparente/kaju-horizontal-transparente-colorida-para-fundo-escuro.svg">
+  <img src="logo/horizontal/transparente/kaju-horizontal-transparente-colorida.svg" alt="kaju" width="420">
+</picture>
 
-# kaju
+**A linguagem de programação brasileira.**<br>
+Palavras-chave, biblioteca padrão e mensagens de erro em português. Interpretador escrito em Rust.
 
-Linguagem de programação de alto nível, interpretada e de uso geral, com sintaxe
-e biblioteca padrão <strong>totalmente em português</strong>. Interpretador
-escrito em Rust.
+[Aprenda com o Livro](docs/livro/src/SUMMARY.md) &nbsp;•&nbsp; [Especificação](ESPECIFICACAO.md) &nbsp;•&nbsp; [Exemplos](exemplos/) &nbsp;•&nbsp; [Baixar](https://github.com/kaju-projects/kaju-lang/releases/latest)
 
-[Aprenda com o Livro](docs/livro/src/introducao.md) &nbsp;•&nbsp; [Especificação da linguagem](ESPECIFICACAO.md) &nbsp;•&nbsp; [Baixar o kaju (Releases)](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/releases)
-
-[![CI](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/actions/workflows/ci.yml/badge.svg)](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/actions/workflows/ci.yml)
-[![Versão](https://img.shields.io/github/v/release/KaJu-OpenSource-APIs/KaJu-Lang?label=vers%C3%A3o&color=orange)](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/releases)
-[![Downloads](https://img.shields.io/github/downloads/KaJu-OpenSource-APIs/KaJu-Lang/total?label=downloads&color=success)](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/releases)
-[![Licença](https://img.shields.io/github/license/KaJu-OpenSource-APIs/KaJu-Lang?label=licen%C3%A7a&color=blue)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/KaJu-OpenSource-APIs/KaJu-Lang?style=flat)](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/stargazers)
-[![Issues](https://img.shields.io/github/issues/KaJu-OpenSource-APIs/KaJu-Lang?label=issues)](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/issues)
+[![CI](https://github.com/kaju-projects/kaju-lang/actions/workflows/ci.yml/badge.svg)](https://github.com/kaju-projects/kaju-lang/actions/workflows/ci.yml)
+[![Versão](https://img.shields.io/github/v/release/kaju-projects/kaju-lang?label=vers%C3%A3o&color=F5821F)](https://github.com/kaju-projects/kaju-lang/releases)
+[![Downloads](https://img.shields.io/github/downloads/kaju-projects/kaju-lang/total?label=downloads&color=3F9142)](https://github.com/kaju-projects/kaju-lang/releases)
+[![Licença](https://img.shields.io/github/license/kaju-projects/kaju-lang?label=licen%C3%A7a&color=7A3E1D)](LICENSE)
 
 </div>
 
-Os arquivos usam a extensão `.kaju` (ou `.kj`). Veja o kaju em ação:
-
 ```kaju
-funcao saudar(nome) {
-    retorne "Olá, " + nome + "!"
+registro Fruta(nome, preco)
+
+funcao descreva(fruta) {
+    escolha fruta.preco {
+        caso p se p < 5 { retorne $"{fruta.nome}: barata, R$ {p}" }
+        padrao { retorne $"{fruta.nome}: R$ {fruta.preco}" }
+    }
 }
 
-var frutas = ["caju", "manga", "acerola"]
-para cada fruta em frutas {
-    escreva(saudar(fruta))
+para cada fruta em [Fruta("caju", 4), Fruta("manga", 7)] {
+    escreva(descreva(fruta))
 }
 ```
 
-## Destaques
+```
+$ kaju frutas.kaju
+caju: barata, R$ 4
+manga: R$ 7
+```
 
-- **Português de ponta a ponta** — palavras-chave (`se`, `enquanto`, `funcao`, `classe`), operadores lógicos (`e`, `ou`, `nao`) e biblioteca padrão, tudo em pt-BR.
-- **Orientação a objetos** — classes, `construtor`, métodos, herança (`herda`), chamadas à superclasse (`base.metodo()`) e membros estáticos.
-- **Exceções** — `tente` / `capture` / `finalmente` e `lance`, com objeto de erro (`.mensagem`, `.codigo`).
-- **Módulos** — `importe "arquivo.kaju"` ou `importe "arquivo.kaju" como m`, com cache.
-- **Um tipo `numero`** que distingue internamente inteiro exato (i64) e decimal (f64), sem expor a diferença.
-- **Coleções ricas** — listas e dicionários com métodos encadeáveis (`.mapeie`, `.filtre`, `.ordene`, `.reduza`…).
-- **Funções de primeira classe** — closures, parâmetros padrão (`b = 10`) e variádicos (`...resto`).
-- **Testes embutidos** — `afirme(...)` e o comando `kaju teste` para rodar as funções `teste*` de um arquivo ou pasta.
-- **Erros ricos em português**: código do erro, trecho do código com `^^^^`, `nota:` e `ajuda:` com sugestões ("você quis dizer X?").
+## O que a linguagem tem
+
+- **Português de ponta a ponta:** palavras-chave (`se`, `enquanto`, `funcao`, `classe`), operadores lógicos (`e`, `ou`, `nao`) e biblioteca padrão.
+- **Funções de primeira classe:** closures, parâmetros padrão, argumentos nomeados, variádicos (`...resto`) e encadeamento com `|>`.
+- **Orientação a objetos:** classes, herança (`herda`), chamadas à superclasse (`base.metodo()`), membros estáticos, `registro` para dados e `enum`.
+- **Padrões no `escolha`:** valores, listas, dicionários e guardas com `se`.
+- **Coleções com métodos encadeáveis:** `.mapeie`, `.filtre`, `.ordene`, `.reduza`, além de fatiamento (`lista[1:3]`) e espalhamento (`[...a, ...b]`).
+- **Números sem surpresa:** inteiros exatos de qualquer tamanho e decimais no mesmo tipo `numero`.
+- **Nulos sem susto:** `?.` só acessa se não for nulo e `??` dá um valor padrão.
+- **Exceções e módulos:** `tente` / `capture` / `finalmente`, `lance` e `importe "arquivo.kaju" como m`.
+- **Testes embutidos:** `afirme(...)` e o comando `kaju teste`.
+
+### Erros que mostram onde e por quê
+
+```
+$ kaju programa.kaju
+erro[K001]: a variável 'idde' não foi definida
+ --> programa.kaju:2:9
+  |
+2 | escreva(idde)
+  |         ^^^^ não existe nenhuma variável com este nome
+  |
+ajuda: você quis dizer 'idade'?
+
+dica: rode 'kaju explique K001' para entender este erro.
+```
 
 ## Instalação
 
-O `kaju` é um executável nativo autossuficiente: para **usar** o kaju basta o binário no `PATH` — **não precisa ter Rust instalado**. Há duas formas de instalar: baixar um **binário pronto** (mais simples) ou **compilar a partir do código-fonte** (precisa de Rust).
+O `kaju` é um executável nativo autossuficiente: para **usar** o kaju basta o binário no `PATH`, **sem precisar do Rust**. Há duas formas de instalar: baixar um **binário pronto** (mais simples) ou **compilar a partir do código-fonte** (precisa de Rust).
 
-### Binário pronto (sem Rust) — recomendado
+### Binário pronto (recomendado)
 
-A cada versão, binários pré-compilados ficam na [página de Releases](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/releases). Não precisa clonar o repositório.
+A cada versão, binários pré-compilados ficam na [página de Releases](https://github.com/kaju-projects/kaju-lang/releases). Não precisa clonar o repositório.
 
 **Linux x86_64 (inclusive servidor/VPS, via linha de comando):**
 
 ```bash
-curl -L -o kaju.tar.gz https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/releases/latest/download/kaju-linux-x86_64.tar.gz
+curl -L -o kaju.tar.gz https://github.com/kaju-projects/kaju-lang/releases/latest/download/kaju-linux-x86_64.tar.gz
 tar -xzf kaju.tar.gz
 sudo install -m 755 kaju /usr/local/bin/kaju    # instala no PATH (com root)
 kaju --versao
@@ -74,11 +95,11 @@ Sem `sudo`? Instale só para o seu usuário: `mkdir -p ~/.local/bin && mv kaju ~
 Comece clonando o repositório:
 
 ```bash
-git clone https://github.com/KaJu-OpenSource-APIs/KaJu-Lang.git
-cd KaJu-Lang
+git clone https://github.com/kaju-projects/kaju-lang.git
+cd kaju-lang
 ```
 
-**Linux e macOS** — o script de instalação compila e instala o `kaju` em `~/.local/bin`:
+**Linux e macOS:** o script de instalação compila e instala o `kaju` em `~/.local/bin`:
 
 ```bash
 ./install.sh          # ou: PREFIX=/usr/local ./install.sh  (para todos os usuários)
@@ -107,10 +128,10 @@ No REPL, digite código e pressione Enter; blocos com `{ }` pedem mais linhas; a
 
 ## Documentação
 
-- **[O Livro do kaju](docs/livro)** — tutorial completo, do zero ao avançado.
-- **[Especificação da linguagem](ESPECIFICACAO.md)** — referência normativa da sintaxe e semântica.
-- **[Exemplos](exemplos/)** — programas prontos para rodar.
-- **[Direções futuras](ROADMAP.md)** — para onde o kaju pode crescer.
+- **[O Livro do kaju](docs/livro/src/SUMMARY.md):** tutorial completo, do zero ao avançado.
+- **[Especificação da linguagem](ESPECIFICACAO.md):** referência normativa da sintaxe e da semântica.
+- **[Exemplos](exemplos/):** programas prontos para rodar.
+- **[Direções futuras](ROADMAP.md):** para onde o kaju pode crescer.
 
 ## Estrutura do código
 
@@ -132,7 +153,11 @@ src/
 
 ## Suporte a editor
 
-Há uma extensão de VS Code em [`editores/vscode-kaju`](editores/vscode-kaju) com realce de sintaxe, ícone de arquivo e configuração da linguagem. Para o Linux, [`editores/linux`](editores/linux) registra o tipo MIME e o ícone dos arquivos no gerenciador de arquivos.
+A extensão de VS Code em [`editores/vscode-kaju`](editores/vscode-kaju) traz realce de sintaxe, snippets, ícone de arquivo e configuração da linguagem. Para o Linux, [`editores/linux`](editores/linux) registra o tipo MIME e o ícone dos arquivos no gerenciador de arquivos.
+
+## Marca
+
+A logo, em todas as versões, tamanhos e fundos, está na pasta [`logo/`](logo).
 
 ## Contribuindo
 
