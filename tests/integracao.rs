@@ -1340,3 +1340,76 @@ fn atribuir_variavel_nao_declarada_da_k001_com_sugestao() {
         assert!(!err.contains("panicked"), "stderr: {err}");
     }
 }
+
+#[test]
+fn recursao_profunda_funciona_e_recursao_infinita_da_k232() {
+    let (out, err, ok) = rodar(
+        r#"
+        funcao soma(n) {
+            se n == 0 { retorne 0 }
+            retorne n + soma(n - 1)
+        }
+        escreva(soma(10000))
+        funcao infinita(n) { retorne infinita(n + 1) }
+        tente { infinita(0) } capture (erro) { escreva(erro.codigo) }
+        escreva(soma(10000))
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(out, "50005000\nK232\n50005000\n");
+}
+
+#[test]
+fn recursao_indireta_por_para_texto_e_igual_da_k232() {
+    let (out, err, ok) = rodar(
+        r#"
+        classe A {
+            metodo paraTexto() { retorne paraTexto(isto) }
+            metodo igual(o) { retorne isto == o }
+        }
+        classe B { metodo paraTexto() { retorne [novo B()] } }
+        tente { escreva(novo A()) } capture (erro) { escreva(erro.codigo) }
+        tente { escreva(novo A() == novo A()) } capture (erro) { escreva(erro.codigo) }
+        tente { escreva(novo B()) } capture (erro) { escreva(erro.codigo) }
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(out, "K232\nK232\nK232\n");
+}
+
+#[test]
+fn aninhamento_exagerado_no_codigo_da_k024() {
+    let n = 100_000;
+    let casos = [
+        format!("var x = {}1{}", "(".repeat(n), ")".repeat(n)),
+        format!("var x = {}{}", "[".repeat(n), "]".repeat(n)),
+        format!("var x = 1{}", " + 1".repeat(n)),
+        format!("var x = {}1", "- ".repeat(n)),
+        format!("var x = a{}", ".b".repeat(n)),
+        format!("{}{}", "se verdadeiro {".repeat(n), "}".repeat(n)),
+        format!("se falso {{}}{}", " senaose falso {}".repeat(n)),
+        format!("var x = $\"{}\"", "{1}".repeat(n)),
+    ];
+    for fonte in &casos {
+        let (_, err, ok) = rodar(fonte);
+        assert!(!ok);
+        assert!(
+            err.contains("K024"),
+            "stderr: {}",
+            &err[..err.len().min(500)]
+        );
+    }
+}
+
+#[test]
+fn aninhamento_moderado_continua_valendo() {
+    let fonte = format!(
+        "escreva({}1{})\nescreva(0{})",
+        "(".repeat(1000),
+        ")".repeat(1000),
+        " + 1".repeat(4000)
+    );
+    let (out, err, ok) = rodar(&fonte);
+    assert!(ok, "stderr: {err}");
+    assert_eq!(out, "1\n4000\n");
+}

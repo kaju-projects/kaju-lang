@@ -13,6 +13,7 @@ mod interpreter;
 mod lexer;
 mod metodos;
 mod parser;
+mod pilha;
 mod token;
 mod valor;
 
@@ -25,6 +26,10 @@ use parser::Parser;
 use token::TipoToken;
 
 fn main() -> ExitCode {
+    pilha::executar(principal)
+}
+
+fn principal() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(|s| s.as_str()) {
         Some("explique") => explicar_codigo(args.get(2)),

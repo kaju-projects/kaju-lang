@@ -12,9 +12,13 @@ use crate::erros::{Diagnostico, sugerir_nome};
 use crate::lexer::Lexer;
 use crate::metodos;
 use crate::parser::Parser;
+use crate::pilha;
 use crate::token::Span;
 use crate::valor::{ClasseKaju, FuncaoKaju, Objeto, Valor, inteiro_de_big};
 use num_bigint::BigInt;
+
+/// Máximo de chamadas de função aninhadas (recursão).
+const LIMITE_CHAMADAS: usize = 20_000;
 
 /// Sinal de controle de fluxo propagado ao executar comandos.
 enum Fluxo {
@@ -41,6 +45,8 @@ pub struct Interpretador {
     base_dir: PathBuf,
     /// Cache de módulos já carregados (por caminho canônico).
     modulos: HashMap<PathBuf, Rc<RefCell<Ambiente>>>,
+    /// Quantas chamadas de função estão em andamento.
+    profundidade: usize,
 }
 
 impl Interpretador {
@@ -82,6 +88,7 @@ impl Interpretador {
             classe_modulo,
             base_dir,
             modulos: HashMap::new(),
+            profundidade: 0,
         }
     }
 
@@ -1348,8 +1355,39 @@ impl Interpretador {
         }
     }
 
+    /// Falha com K232 se mais um nível de recursão não couber.
+    fn checar_recursao(&self, span: &Span) -> Result<(), Diagnostico> {
+        if self.profundidade < LIMITE_CHAMADAS && !pilha::quase_cheia() {
+            return Ok(());
+        }
+        Err(Diagnostico::novo(
+            "K232",
+            format!(
+                "limite de recursão excedido ({} chamadas aninhadas)",
+                self.profundidade
+            ),
+            span.clone(),
+        )
+        .com_rotulo("a recursão parou aqui")
+        .com_ajuda("confira se a recursão tem um caso base, ou troque-a por um laço"))
+    }
+
     /// Invoca uma função kaju, com argumentos posicionais e/ou nomeados.
     fn invocar_funcao(
+        &mut self,
+        f: Rc<FuncaoKaju>,
+        args: Vec<Valor>,
+        nomeados: &[(String, Valor)],
+        span: &Span,
+    ) -> Result<Valor, Diagnostico> {
+        self.checar_recursao(span)?;
+        self.profundidade += 1;
+        let resultado = self.rodar_funcao(f, args, nomeados, span);
+        self.profundidade -= 1;
+        resultado
+    }
+
+    fn rodar_funcao(
         &mut self,
         f: Rc<FuncaoKaju>,
         args: Vec<Valor>,
@@ -2014,6 +2052,22 @@ impl Interpretador {
 
     /// Executa um método com `isto` e a classe atual ligados no escopo.
     fn invocar_metodo(
+        &mut self,
+        metodo: Rc<FuncaoKaju>,
+        isto: Valor,
+        classe: Rc<ClasseKaju>,
+        args: Vec<Valor>,
+        nomeados: &[(String, Valor)],
+        span: &Span,
+    ) -> Result<Valor, Diagnostico> {
+        self.checar_recursao(span)?;
+        self.profundidade += 1;
+        let resultado = self.rodar_metodo(metodo, isto, classe, args, nomeados, span);
+        self.profundidade -= 1;
+        resultado
+    }
+
+    fn rodar_metodo(
         &mut self,
         metodo: Rc<FuncaoKaju>,
         isto: Valor,

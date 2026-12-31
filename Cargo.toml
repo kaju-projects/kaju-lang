@@ -24,3 +24,8 @@ num-traits = "0.2"
 lto = true
 codegen-units = 1
 strip = true
+
+# Sem otimização cada quadro do interpretador passa de 40 KB e a recursão em
+# kaju alcançaria poucos milhares de níveis no build de debug e nos testes.
+[profile.dev]
+opt-level = 1
