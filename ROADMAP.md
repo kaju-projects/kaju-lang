@@ -1,6 +1,6 @@
 # Direções futuras do kaju
 
-O kaju 1.1 já é uma linguagem completa: tipos, funções e closures, orientação a objetos, exceções, módulos, coleções com métodos, testes embutidos (`afirme` e `kaju teste`) e diagnósticos ricos em português.
+O kaju 1.2 já é uma linguagem completa: tipos, funções e closures, orientação a objetos, exceções, módulos, coleções com métodos, testes embutidos (`afirme` e `kaju teste`) e diagnósticos ricos em português.
 
 Este documento descreve **para onde o kaju pode crescer**. Não é um cronograma nem uma promessa de datas — é a direção. As ideias estão agrupadas por tema, aproximadamente em ordem de interesse. Contribuições e discussões são bem-vindas (veja o [guia de contribuição](CONTRIBUTING.md)).
 

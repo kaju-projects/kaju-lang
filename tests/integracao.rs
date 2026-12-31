@@ -75,6 +75,17 @@ fn rodar_projeto(arquivos: &[(&str, &str)], principal: &str) -> (String, String,
 }
 
 #[test]
+fn versao_tem_dois_numeros() {
+    let bin = env!("CARGO_BIN_EXE_kaju");
+    let saida = Command::new(bin).arg("--versao").output().unwrap();
+    let texto = String::from_utf8_lossy(&saida.stdout);
+    // o Cargo exige "1.2.0"; o kaju mostra "1.2"
+    let curta = env!("CARGO_PKG_VERSION").trim_end_matches(".0");
+    assert_eq!(texto.trim(), format!("kaju {curta}"));
+    assert!(!texto.trim().ends_with(".0"), "{texto}");
+}
+
+#[test]
 fn comando_explique() {
     let bin = env!("CARGO_BIN_EXE_kaju");
     let saida = Command::new(bin)

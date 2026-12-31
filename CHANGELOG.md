@@ -4,32 +4,13 @@ Todas as mudanças notáveis neste projeto são documentadas neste arquivo.
 
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+As versões têm dois números, como 1.2. Um terceiro aparece só quando uma versão
+sai apenas com correções, como 1.2.1.
 
-## [Não lançado]
+## [1.2] - 2026-12-31
 
-### Adicionado
-
-- Pasta `logo/` com a marca nova em todas as versões, fundos e tamanhos.
-- Modelos de issue e de pull request, política de segurança e Dependabot.
-- As publicações passam a sair com notas tiradas deste arquivo, somas SHA-256,
-  atestado de origem e a extensão do VS Code pronta para instalar.
-
-### Alterado
-
-- Extensão de VS Code 1.1.1: ícone novo, próprio para tema claro e escuro, e
-  realce de todas as palavras da linguagem, inclusive dentro de `$"...{expr}..."`.
-- `potencia` com inteiros e `soma` de inteiros grandes dão o inteiro exato, onde
-  antes podiam dar decimal.
-- `repita`, `intervalo`, `potencia` e `formateDecimal` têm um tamanho máximo de
-  resultado, com erro claro acima dele.
-- **Fim de linha:** `(` e `[` no começo de uma linha iniciam outro comando, em vez
-  de continuar o anterior como chamada ou índice. Encadear com `.` e `|>` em várias
-  linhas continua igual.
-- **`retorne` sozinho na linha** devolve `nulo`. Antes ele executava e devolvia a
-  linha de baixo. Quem escrevia o valor na linha seguinte deve trazê-lo para a
-  mesma linha.
-- `paraNumero` de um texto só com dígitos dá o inteiro exato, de qualquer tamanho.
-- Binário de publicação menor.
+Versão de robustez: programas que derrubavam o interpretador, ou erravam sem
+avisar, agora funcionam ou dão um erro claro.
 
 ### Corrigido
 
@@ -62,12 +43,36 @@ e o projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   com `kaju-` e aceitam espaço no caminho da pasta pessoal.
 - Dependências com alerta de segurança atualizadas.
 
+### Alterado
+
+- Extensão de VS Code 1.1.1: ícone novo, próprio para tema claro e escuro, e
+  realce de todas as palavras da linguagem, inclusive dentro de `$"...{expr}..."`.
+- `potencia` com inteiros e `soma` de inteiros grandes dão o inteiro exato, onde
+  antes podiam dar decimal.
+- `repita`, `intervalo`, `potencia` e `formateDecimal` têm um tamanho máximo de
+  resultado, com erro claro acima dele.
+- **Fim de linha:** `(` e `[` no começo de uma linha iniciam outro comando, em vez
+  de continuar o anterior como chamada ou índice. Encadear com `.` e `|>` em várias
+  linhas continua igual.
+- **`retorne` sozinho na linha** devolve `nulo`. Antes ele executava e devolvia a
+  linha de baixo. Quem escrevia o valor na linha seguinte deve trazê-lo para a
+  mesma linha.
+- `paraNumero` de um texto só com dígitos dá o inteiro exato, de qualquer tamanho.
+- Binário de publicação menor.
+
+### Adicionado
+
+- Pasta `logo/` com a marca nova em todas as versões, fundos e tamanhos.
+- Modelos de issue e de pull request, política de segurança e Dependabot.
+- As publicações passam a sair com notas tiradas deste arquivo, somas SHA-256,
+  atestado de origem e a extensão do VS Code pronta para instalar.
+
 ### Documentação
 
 - Exemplos e mensagens de erro da Especificação e do Livro conferidos com o
   interpretador, e endereços do repositório atualizados.
 
-## [1.1.0] - 2026-07-03
+## [1.1] - 2026-07-03
 
 ### Documentação
 
@@ -144,7 +149,7 @@ e o projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Especificação: descrições de `K211`/`K213` estavam restritas ao caso "estático";
   agora refletem o uso geral.
 
-## [1.0.0] - 2026-07-03
+## [1.0] - 2026-07-03
 
 ### Adicionado
 
@@ -182,7 +187,7 @@ e o projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - Especificação sincronizada com a implementação; novo capítulo "Testando" no
   Livro; instruções de instalação para Linux, Windows e macOS.
 
-## [0.1.0] - 2026-07-02
+## [0.1] - 2026-07-02
 
 Primeira versão do kaju: uma linguagem interpretada, de uso geral, com sintaxe e
 biblioteca padrão totalmente em português.
