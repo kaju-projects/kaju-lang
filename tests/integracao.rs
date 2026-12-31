@@ -1325,3 +1325,18 @@ fn acesso_opcional_e_coalescencia() {
         "Recife\nnulo\nnulo\nnulo\nOI\npadrao\nAna\n0\nsem cidade\n"
     );
 }
+
+#[test]
+fn atribuir_variavel_nao_declarada_da_k001_com_sugestao() {
+    for fonte in [
+        "var total = 0\ntotau = 1",
+        "var total = 0\nfuncao f() { totau = 1 }\nf()",
+    ] {
+        let (_, err, ok) = rodar(fonte);
+        assert!(!ok);
+        assert!(err.contains("K001"), "stderr: {err}");
+        assert!(err.contains("você quis dizer 'total'?"), "stderr: {err}");
+        assert!(err.contains("var totau = ..."), "stderr: {err}");
+        assert!(!err.contains("panicked"), "stderr: {err}");
+    }
+}

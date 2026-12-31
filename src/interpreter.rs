@@ -934,7 +934,9 @@ impl Interpretador {
             }
             Expr::Atribuicao { nome, valor, span } => {
                 let v = self.avaliar(valor, amb)?;
-                match amb.borrow_mut().atribuir(nome, v.clone()) {
+                // o empréstimo mutável precisa acabar antes de montar o erro
+                let resultado = amb.borrow_mut().atribuir(nome, v.clone());
+                match resultado {
                     ResultadoAtrib::Ok => Ok(v),
                     ResultadoAtrib::Constante => Err(Diagnostico::novo(
                         "K009",
@@ -944,10 +946,13 @@ impl Interpretador {
                     .com_rotulo("esta é uma constante")
                     .com_ajuda("declare com 'var' em vez de 'constante' se precisar alterá-la")),
                     ResultadoAtrib::NaoExiste => {
-                        Err(self.erro_var_indefinida(nome, span, amb).com_ajuda(format!(
-                            "para criar uma variável nova, use 'var {} = ...'",
-                            nome
-                        )))
+                        let diag = self.erro_var_indefinida(nome, span, amb);
+                        let criar = format!("para criar uma variável nova, use 'var {nome} = ...'");
+                        let ajuda = match &diag.ajuda {
+                            Some(sugestao) => format!("{sugestao} Ou, {criar}"),
+                            None => criar,
+                        };
+                        Err(diag.com_ajuda(ajuda))
                     }
                 }
             }
