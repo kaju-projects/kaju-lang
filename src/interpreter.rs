@@ -13,6 +13,7 @@ use crate::lexer::Lexer;
 use crate::metodos;
 use crate::parser::Parser;
 use crate::pilha;
+use crate::saida;
 use crate::token::Span;
 use crate::valor::{ClasseKaju, FuncaoKaju, Objeto, Valor, inteiro_de_big};
 use num_bigint::BigInt;
@@ -1409,17 +1410,16 @@ impl Interpretador {
             // Embutidas que produzem/consomem texto passam pelo 'exibir', para
             // respeitarem o método paraTexto() dos objetos.
             Valor::Nativa(n) if n.nome == "escreva" || n.nome == "escrevaSemQuebra" => {
-                use std::io::Write;
                 let mut partes = Vec::with_capacity(args.len());
                 for a in &args {
                     partes.push(self.exibir(a, span)?);
                 }
                 let linha = partes.join(" ");
                 if n.nome == "escreva" {
-                    println!("{}", linha);
+                    saida::linha(&linha);
                 } else {
-                    print!("{}", linha);
-                    let _ = std::io::stdout().flush();
+                    saida::escrever(&linha);
+                    saida::descarregar();
                 }
                 Ok(Valor::Nulo)
             }

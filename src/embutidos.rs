@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::ambiente::Ambiente;
 use crate::pilha;
+use crate::saida;
 use crate::valor::{Nativa, Valor};
 
 /// Registra todas as funções embutidas no ambiente global.
@@ -80,7 +81,7 @@ fn afirme(args: Vec<Valor>) -> Result<Valor, String> {
 
 fn escreva(args: Vec<Valor>) -> Result<Valor, String> {
     let partes: Vec<String> = args.iter().map(|v| v.para_texto()).collect();
-    println!("{}", partes.join(" "));
+    saida::linha(&partes.join(" "));
     Ok(Valor::Nulo)
 }
 
@@ -144,10 +145,9 @@ fn para_numero(args: Vec<Valor>) -> Result<Valor, String> {
 }
 
 fn escreva_sem_quebra(args: Vec<Valor>) -> Result<Valor, String> {
-    use std::io::Write;
     let partes: Vec<String> = args.iter().map(|v| v.para_texto()).collect();
-    print!("{}", partes.join(" "));
-    let _ = std::io::stdout().flush();
+    saida::escrever(&partes.join(" "));
+    saida::descarregar();
     Ok(Valor::Nulo)
 }
 
@@ -180,9 +180,8 @@ fn pergunte(args: Vec<Valor>) -> Result<Valor, String> {
         ));
     }
     if let Some(p) = args.first() {
-        use std::io::Write;
-        print!("{}", p.para_texto());
-        let _ = std::io::stdout().flush();
+        saida::escrever(&p.para_texto());
+        saida::descarregar();
     }
     Ok(Valor::Texto(ler_linha()?))
 }

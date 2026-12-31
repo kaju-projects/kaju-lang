@@ -1477,3 +1477,47 @@ fn entradas_extremas_dao_erro_em_vez_de_panic() {
         "0 9223372036854776000\nK203\nK203\nverdadeiro\nK203\nK203\n[] [2, 3, 4]\nK203\n1.500\n"
     );
 }
+
+#[test]
+fn pipe_fechado_encerra_em_silencio() {
+    let caminho = std::env::temp_dir().join("kaju_pipe_fechado.kaju");
+    std::fs::write(&caminho, "para i de 1 ate 100000 { escreva(i) }").unwrap();
+    let mut filho = Command::new(env!("CARGO_BIN_EXE_kaju"))
+        .arg(&caminho)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(filho.stdout.take());
+    let saida = filho.wait_with_output().unwrap();
+    let _ = std::fs::remove_file(&caminho);
+    let err = String::from_utf8_lossy(&saida.stderr);
+    assert!(saida.status.success(), "stderr: {err}");
+    assert!(err.is_empty(), "stderr: {err}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn disco_cheio_na_saida_da_mensagem_curta() {
+    for (i, fonte) in ["escreva(1)", "escrevaSemQuebra(1)"].iter().enumerate() {
+        let caminho = std::env::temp_dir().join(format!("kaju_disco_cheio_{i}.kaju"));
+        std::fs::write(&caminho, fonte).unwrap();
+        let cheio = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .unwrap();
+        let saida = Command::new(env!("CARGO_BIN_EXE_kaju"))
+            .arg(&caminho)
+            .stdout(cheio)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_file(&caminho);
+        let err = String::from_utf8_lossy(&saida.stderr);
+        assert_eq!(saida.status.code(), Some(1), "stderr: {err}");
+        assert!(
+            err.starts_with("kaju: não consegui escrever"),
+            "stderr: {err}"
+        );
+        assert_eq!(err.lines().count(), 1, "stderr: {err}");
+    }
+}
