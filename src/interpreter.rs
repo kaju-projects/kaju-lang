@@ -30,17 +30,9 @@ enum Fluxo {
     Continue,
 }
 
-/// Valores percorridos por `para i de A ate B passo C`. Com os três inteiros a
-/// contagem é exata; um contador `f64` deixaria de avançar acima de 2^53.
+/// Valores de um `para` que não cabe no contador `i64` (que fica no próprio
+/// laço). Inteiros grandes contam exato; o resto conta em `f64`.
 fn valores_do_para(de: &Valor, ate: &Valor, passo: &Valor) -> Box<dyn Iterator<Item = Valor>> {
-    if let (Valor::Inteiro(de), Valor::Inteiro(ate), Valor::Inteiro(passo)) = (de, ate, passo) {
-        let (de, ate, passo) = (*de, *ate, *passo);
-        return Box::new(
-            successors(Some(de), move |i| i.checked_add(passo))
-                .take_while(move |i| if passo > 0 { *i <= ate } else { *i >= ate })
-                .map(Valor::Inteiro),
-        );
-    }
     if let (Some(de), Some(ate), Some(passo)) = (de.como_big(), ate.como_big(), passo.como_big()) {
         let sobe = passo > BigInt::from(0);
         return Box::new(
@@ -517,13 +509,34 @@ impl Interpretador {
                     )
                     .com_rotulo("um passo zero nunca termina o laço"));
                 }
-                for valor in valores_do_para(&de_v, &ate_v, &passo_v) {
+                let volta = |eu: &mut Self, valor: Valor| {
                     let filho = Ambiente::com_pai(amb.clone());
                     filho.borrow_mut().definir(variavel.clone(), valor, false);
-                    match self.executar_bloco(corpo, &filho)? {
-                        Fluxo::Segue | Fluxo::Continue => {}
-                        Fluxo::Pare => break,
-                        Fluxo::Retorna(v) => return Ok(Fluxo::Retorna(v)),
+                    eu.executar_bloco(corpo, &filho)
+                };
+                // inteiros não passam por f64, que para de avançar acima de 2^53
+                if let (Valor::Inteiro(de), Valor::Inteiro(ate), Valor::Inteiro(passo)) =
+                    (&de_v, &ate_v, &passo_v)
+                {
+                    let (mut i, ate, passo) = (*de, *ate, *passo);
+                    while if passo > 0 { i <= ate } else { i >= ate } {
+                        match volta(self, Valor::Inteiro(i))? {
+                            Fluxo::Segue | Fluxo::Continue => {}
+                            Fluxo::Pare => break,
+                            Fluxo::Retorna(v) => return Ok(Fluxo::Retorna(v)),
+                        }
+                        let Some(prox) = i.checked_add(passo) else {
+                            break;
+                        };
+                        i = prox;
+                    }
+                } else {
+                    for valor in valores_do_para(&de_v, &ate_v, &passo_v) {
+                        match volta(self, valor)? {
+                            Fluxo::Segue | Fluxo::Continue => {}
+                            Fluxo::Pare => break,
+                            Fluxo::Retorna(v) => return Ok(Fluxo::Retorna(v)),
+                        }
                     }
                 }
                 Ok(Fluxo::Segue)
