@@ -14,7 +14,7 @@ categories = ["compilers", "command-line-utilities"]
 exclude = ["/logo", "/editores", "/docs", "/.github"]
 
 [dependencies]
-rustyline = "18.0.1"
+rustyline = "19.0.0"
 serde_json = "1.0.157"
 num-bigint = "0.4"
 num-traits = "0.2"
