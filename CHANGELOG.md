@@ -22,6 +22,13 @@ e o projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   antes podiam dar decimal.
 - `repita`, `intervalo`, `potencia` e `formateDecimal` têm um tamanho máximo de
   resultado, com erro claro acima dele.
+- **Fim de linha:** `(` e `[` no começo de uma linha iniciam outro comando, em vez
+  de continuar o anterior como chamada ou índice. Encadear com `.` e `|>` em várias
+  linhas continua igual.
+- **`retorne` sozinho na linha** devolve `nulo`. Antes ele executava e devolvia a
+  linha de baixo. Quem escrevia o valor na linha seguinte deve trazê-lo para a
+  mesma linha.
+- `paraNumero` de um texto só com dígitos dá o inteiro exato, de qualquer tamanho.
 - Binário de publicação menor.
 
 ### Corrigido
@@ -42,6 +49,15 @@ e o projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   grandes, e os arredondamentos recusam NaN e infinito.
 - Comparação, ordenação, `minimo`, `maximo` e o laço `para` funcionam com inteiros
   acima de 2^53.
+- `paraInteiro` com um número grande devolvia outro número, sem avisar. Agora é
+  exato, e NaN e infinito são erro.
+- `paraInteiro` e `paraNumero` recusavam números que já eram inteiros grandes.
+- Atribuir a um valor de `enum` ou declarar de novo uma `constante` no mesmo escopo
+  trocava o valor. Agora são o erro K009.
+- Erro dentro de um módulo importado mostra o arquivo e a linha do módulo, e não os
+  do programa principal. No modo interativo, mostra a entrada de onde veio.
+- Erro dentro de `$"...{expr}..."` aponta a linha e a coluna da expressão.
+- Arquivos salvos com BOM, comuns no Windows, abrem normalmente.
 - Os instaladores da extensão não apagam mais outras extensões cujo nome começa
   com `kaju-` e aceitam espaço no caminho da pasta pessoal.
 - Dependências com alerta de segurança atualizadas.
@@ -50,6 +66,7 @@ e o projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 - Exemplos e mensagens de erro da Especificação e do Livro conferidos com o
   interpretador, e endereços do repositório atualizados.
+
 ## [1.1.0] - 2026-07-03
 
 ### Documentação

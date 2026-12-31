@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::rc::Rc;
 
 use crate::valor::Valor;
@@ -39,6 +40,22 @@ impl Ambiente {
     /// Define (ou redefine) uma variável no escopo atual.
     pub fn definir(&mut self, nome: impl Into<String>, valor: Valor, constante: bool) {
         self.valores.insert(nome.into(), (valor, constante));
+    }
+
+    /// Cria um nome a pedido do programa. Devolve `false`, sem mudar nada, se neste
+    /// mesmo escopo já houver uma constante com esse nome.
+    pub fn declarar(&mut self, nome: &str, valor: Valor, constante: bool) -> bool {
+        match self.valores.entry(nome.to_string()) {
+            Entry::Occupied(e) if e.get().1 => false,
+            Entry::Occupied(mut e) => {
+                e.insert((valor, constante));
+                true
+            }
+            Entry::Vacant(e) => {
+                e.insert((valor, constante));
+                true
+            }
+        }
     }
 
     /// Busca um valor, subindo pela cadeia de escopos.

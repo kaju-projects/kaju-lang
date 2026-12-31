@@ -4,6 +4,7 @@
 //! desenha a moldura com `-->`, `|` e `^^^^` apontando o trecho exato, além de
 //! `nota:` e `ajuda:` opcionais.
 
+use crate::fontes;
 use crate::token::Span;
 use crate::valor::Valor;
 
@@ -67,8 +68,9 @@ impl Diagnostico {
         self
     }
 
-    /// Renderiza o diagnóstico como texto, usando o código-fonte para exibir a linha.
-    pub fn render(&self, arquivo: &str, fonte: &str) -> String {
+    /// Renderiza o diagnóstico como texto, mostrando a linha da fonte de onde ele veio.
+    pub fn render(&self) -> String {
+        let (arquivo, fonte) = fontes::obter(self.span.fonte).unwrap_or_default();
         let linhas: Vec<&str> = fonte.lines().collect();
         let num_linha = self.span.linha;
         let largura_gutter = num_linha.to_string().len().max(1);

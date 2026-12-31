@@ -25,7 +25,7 @@ escreva("Olá,", nome)
 | `classeDe(x)` | Nome da classe de um objeto como `texto`. |
 | `paraTexto(x)` | Converte qualquer valor para `texto`. |
 | `paraNumero(x)` | Converte um `texto` ou `logico` para `numero`. |
-| `paraInteiro(x)` | Converte para inteiro, truncando a parte decimal. |
+| `paraInteiro(x)` | Converte para inteiro, de qualquer tamanho, truncando a parte decimal. |
 
 ```kaju
 var idade = paraNumero(pergunte("Idade: "))

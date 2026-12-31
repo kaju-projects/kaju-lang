@@ -53,6 +53,18 @@ funcao avise(mensagem) {
 }
 ```
 
+O valor devolvido precisa começar **na mesma linha** do `retorne`. Se a conta for longa, abra um parêntese nessa linha e continue embaixo:
+
+```kaju
+funcao total(preco, quantidade, frete) {
+    retorne (
+        preco * quantidade
+        + frete
+    )
+}
+escreva(total(4, 3, 5))   // 17
+```
+
 ## Parâmetros padrão
 
 Um parâmetro pode ter um valor padrão, usado quando o argumento correspondente não é passado na chamada:

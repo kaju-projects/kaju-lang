@@ -145,11 +145,16 @@ Correto:
             "\
 K009 — reatribuição de constante
 
-Valores declarados com 'constante' não podem ser alterados depois.
+Valores declarados com 'constante' não podem ser alterados depois, nem
+declarados de novo no mesmo escopo. Os valores de um 'enum' também são fixos.
 
 Errado:
     constante PI = 3.14
     PI = 4
+    var PI = 4
+
+    enum Cor { Azul, Verde }
+    Cor.Azul = 5
 
 Correto:
     var raio = 3.14

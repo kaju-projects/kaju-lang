@@ -18,7 +18,6 @@ Hoje um programa não recebe argumentos, não lista uma pasta nem chama outro pr
 
 ### 2. Erros que acompanham programas maiores
 
-- Mostrar o arquivo certo quando o erro acontece dentro de um módulo importado.
 - Pilha de chamadas, para saber como o programa chegou ao erro.
 - `kaju verificar`: encontrar nomes inexistentes e número errado de argumentos sem executar.
 
@@ -42,7 +41,6 @@ Módulos padrão de HTTP, CSV, expressões regulares, datas e processos, importa
 
 Ficam mais caras de mudar a cada versão, por isso vêm antes de sintaxe nova:
 
-- Fim de linha encerra a instrução? Hoje uma linha que começa com `(`, `[` ou `-` continua a anterior.
 - Palavras curtas como `e`, `de` e `base` podem ser reservadas só onde fazem sentido?
 - Métodos como `ordene` mudam a lista e devolvem `nulo`. Continuam assim ou devolvem a lista?
 - O que um módulo exporta? Hoje tudo, e quem importa pode alterar.

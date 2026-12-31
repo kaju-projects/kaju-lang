@@ -71,7 +71,22 @@ Começam por letra (incluindo acentuadas) ou `_`, seguidos de letras, dígitos o
 Válidos: `nome`, `total_geral`, `número`, `_temp`. Diferenciam maiúsculas de minúsculas.
 As palavras reservadas (§2.3) não podem ser usadas como nome; isso vale também para as curtas, como `e`, `de`, `em`, `ate`, `base` e `padrao`.
 
-Não há separador de comandos (`;` é erro `K101`). Uma linha que começa com `[` ou `(` continua a expressão da linha anterior, como indexação ou chamada. Guarde o valor em uma variável ou passe-o direto a uma função para evitar isso.
+### 2.2.1 Fim de linha
+Não há separador de comandos (`;` é erro `K101`). Em geral a quebra de linha não importa, com duas exceções:
+
+- `(` e `[` no **começo de uma linha** iniciam um comando novo. Para chamar uma função ou acessar um índice, eles precisam estar na mesma linha do que vem antes. Dentro deles, quebre à vontade.
+- `retorne` devolve o que estiver **na mesma linha**. Sozinho, devolve `nulo`.
+
+Os outros operadores continuam a expressão da linha anterior, o que permite encadear um por linha:
+```kaju
+var b = 2
+(b + 1) |> escreva        // 3: outro comando, não uma chamada de b
+
+["bia", "ana"]
+    .mapeie(funcao(n) { retorne n.maiusculas() })
+    .junte(", ")
+    |> escreva            // BIA, ANA
+```
 
 ### 2.3 Palavras-chave reservadas
 São 41 palavras reservadas:
@@ -264,7 +279,7 @@ escreva("kaju"[-2:])    // ju
 ### 5.1 Variáveis
 ```kaju
 var contador = 0        // mutável
-constante PI = 3.14159  // imutável (reatribuir gera erro)
+constante PI = 3.14159  // imutável (reatribuir ou declarar de novo gera erro)
 contador = contador + 1
 contador += 1           // atribuição composta (+= -= *= /= %=)
 
@@ -360,7 +375,7 @@ escreva(operacao(2, 3))   // 5
 var dobro = funcao(x) { retorne x * 2 }
 ```
 
-- `retorne` sem valor devolve `nulo`. Função que termina sem `retorne` também devolve `nulo`.
+- `retorne` sem valor devolve `nulo`. O valor precisa começar na mesma linha (§2.2.1). Função que termina sem `retorne` também devolve `nulo`.
 - Escopo **léxico** com closures (a função captura o ambiente onde foi definida).
 - Argumentos passados por valor (coleções são referências compartilhadas).
 
@@ -524,7 +539,7 @@ escreva(a.x)                    // 1
 Um registro não tem métodos próprios; para comportamento, use uma `classe`.
 
 ### 7.7 Enums (`enum`)
-Um **enum** define um tipo com um conjunto fixo de valores nomeados: `enum Nome { Variante1, Variante2, ... }`. Cada variante é acessada como `Nome.Variante` e é um valor único e comparável.
+Um **enum** define um tipo com um conjunto fixo de valores nomeados: `enum Nome { Variante1, Variante2, ... }`. Cada variante é acessada como `Nome.Variante` e é um valor único e comparável. Os valores são fixos: atribuir a uma variante, ou criar outra depois, é erro `K009`.
 ```kaju
 enum Cor { Vermelho, Verde, Azul }
 
@@ -621,8 +636,8 @@ var p = novo geo.Ponto(1, 2)  // instancia uma classe qualificada pelo módulo
 | `tipo(x)` | Nome do tipo de `x` como `texto` |
 | `classeDe(x)` | Nome da classe de um `objeto` como `texto` |
 | `paraTexto(x)` | Converte para `texto` |
-| `paraNumero(x)` | Converte `texto`/`logico` para `numero` |
-| `paraInteiro(x)` | Converte para inteiro (trunca decimais) |
+| `paraNumero(x)` | Converte `texto`/`logico` para `numero`; texto só com dígitos dá inteiro exato, de qualquer tamanho |
+| `paraInteiro(x)` | Converte para inteiro exato (trunca decimais); NaN e infinito são erro |
 | `afirme(cond)` / `afirme(cond, msg)` | Falha com erro `K231` se `cond` for falsa; útil para testes |
 | `intervalo(inicio, fim)` | Lista de inteiros `[inicio, fim)` |
 | `agora()` | Segundos inteiros desde 1970 (tempo Unix) |
@@ -842,6 +857,9 @@ src/
 ├── metodos.rs       métodos de lista, texto e dicionário
 ├── embutidos.rs     funções globais
 ├── explicacoes.rs   textos do 'kaju explique'
+├── fontes.rs        textos-fonte carregados, para o erro mostrar o arquivo certo
+├── pilha.rs         pilha de execução e seu limite
+├── saida.rs         escrita na saída padrão
 └── erros.rs         Diagnostico e sua renderização em português
 ```
 

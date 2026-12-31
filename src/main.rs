@@ -9,6 +9,7 @@ mod ast;
 mod embutidos;
 mod erros;
 mod explicacoes;
+mod fontes;
 mod interpreter;
 mod lexer;
 mod metodos;
@@ -130,11 +131,11 @@ fn executar_arquivo(caminho: &str) -> ExitCode {
         .map(|p| p.to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."));
 
-    match rodar(&fonte, base) {
+    match rodar(caminho, &fonte, base) {
         Ok(()) => ExitCode::SUCCESS,
         Err(diags) => {
             for diag in &diags {
-                eprint!("{}", diag.render(caminho, &fonte));
+                eprint!("{}", diag.render());
                 eprintln!();
             }
             if diags.len() > 1 {
@@ -153,8 +154,10 @@ fn executar_arquivo(caminho: &str) -> ExitCode {
 
 /// Pipeline completo: fonte -> tokens -> AST -> execução.
 /// Devolve uma lista de erros (o parser pode relatar vários de uma vez).
-fn rodar(fonte: &str, base: PathBuf) -> Result<(), Vec<erros::Diagnostico>> {
-    let tokens = Lexer::novo(fonte).tokenizar().map_err(|d| vec![d])?;
+fn rodar(nome: &str, fonte: &str, base: PathBuf) -> Result<(), Vec<erros::Diagnostico>> {
+    let tokens = Lexer::com_nome(nome, fonte)
+        .tokenizar()
+        .map_err(|d| vec![d])?;
     let programa = Parser::novo(tokens).analisar()?;
     let mut interp = Interpretador::com_base(base);
     interp.executar_programa(&programa).map_err(|d| vec![d])
@@ -207,7 +210,7 @@ fn executar_testes(alvo: Option<&String>) -> ExitCode {
             .unwrap_or_else(|| PathBuf::from("."));
 
         saida::linha(&format!("\n{}", nome_arq));
-        match rodar_testes_arquivo(&fonte, base) {
+        match rodar_testes_arquivo(&nome_arq, &fonte, base) {
             Ok(resultados) => {
                 if resultados.is_empty() {
                     saida::linha("  (nenhuma função 'teste*' encontrada)");
@@ -228,7 +231,7 @@ fn executar_testes(alvo: Option<&String>) -> ExitCode {
             }
             Err(diags) => {
                 for d in &diags {
-                    eprint!("{}", d.render(&nome_arq, &fonte));
+                    eprint!("{}", d.render());
                 }
                 arquivos_com_erro += 1;
             }
@@ -254,10 +257,13 @@ fn executar_testes(alvo: Option<&String>) -> ExitCode {
 
 /// Pipeline para testes: fonte -> tokens -> AST -> roda os testes do arquivo.
 fn rodar_testes_arquivo(
+    nome: &str,
     fonte: &str,
     base: PathBuf,
 ) -> Result<Vec<ResultadoTeste>, Vec<erros::Diagnostico>> {
-    let tokens = Lexer::novo(fonte).tokenizar().map_err(|d| vec![d])?;
+    let tokens = Lexer::com_nome(nome, fonte)
+        .tokenizar()
+        .map_err(|d| vec![d])?;
     let programa = Parser::novo(tokens).analisar()?;
     let mut interp = Interpretador::com_base(base);
     interp.rodar_testes(&programa).map_err(|d| vec![d])
@@ -369,10 +375,10 @@ fn repl() {
         }
         let _ = editor.add_history_entry(buffer.trim_end());
 
-        let tokens = match Lexer::novo(&buffer).tokenizar() {
+        let tokens = match Lexer::com_nome("<repl>", &buffer).tokenizar() {
             Ok(t) => t,
             Err(diag) => {
-                eprint!("{}", diag.render("<repl>", &buffer));
+                eprint!("{}", diag.render());
                 continue;
             }
         };
@@ -380,11 +386,11 @@ fn repl() {
             Ok(programa) => match interp.executar_repl(&programa) {
                 Ok(Some(resultado)) => saida::linha(&resultado),
                 Ok(None) => {}
-                Err(diag) => eprint!("{}", diag.render("<repl>", &buffer)),
+                Err(diag) => eprint!("{}", diag.render()),
             },
             Err(diags) => {
                 for diag in diags {
-                    eprint!("{}", diag.render("<repl>", &buffer));
+                    eprint!("{}", diag.render());
                 }
             }
         }

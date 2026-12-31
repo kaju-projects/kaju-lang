@@ -122,17 +122,26 @@ fn para_texto(args: Vec<Valor>) -> Result<Valor, String> {
     Ok(Valor::Texto(arg.para_texto()))
 }
 
+/// Lê um inteiro de qualquer tamanho: dígitos, com sinal opcional.
+fn ler_inteiro(texto: &str) -> Option<Valor> {
+    let digitos = texto.strip_prefix(['+', '-']).unwrap_or(texto);
+    if digitos.is_empty() || !digitos.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n: BigInt = digitos.parse().ok()?;
+    Some(inteiro_de_big(if texto.starts_with('-') { -n } else { n }))
+}
+
 fn para_numero(args: Vec<Valor>) -> Result<Valor, String> {
     let arg = um_argumento("paraNumero", &args)?;
     match arg {
-        Valor::Inteiro(i) => Ok(Valor::Inteiro(*i)),
-        Valor::Decimal(f) => Ok(Valor::Decimal(*f)),
+        Valor::Inteiro(_) | Valor::GrandeInteiro(_) | Valor::Decimal(_) => Ok(arg.clone()),
         Valor::Logico(b) => Ok(Valor::Inteiro(if *b { 1 } else { 0 })),
         Valor::Texto(t) => {
             let limpo = t.trim();
-            // Sem ponto/expoente e cabendo em i64 -> inteiro; senão decimal.
-            if let Ok(i) = limpo.parse::<i64>() {
-                Ok(Valor::Inteiro(i))
+            // Só dígitos -> inteiro exato; com ponto ou expoente -> decimal.
+            if let Some(i) = ler_inteiro(limpo) {
+                Ok(i)
             } else {
                 limpo
                     .parse::<f64>()
@@ -565,14 +574,12 @@ fn formate_decimal(args: Vec<Valor>) -> Result<Valor, String> {
 
 fn para_inteiro(args: Vec<Valor>) -> Result<Valor, String> {
     match um_argumento("paraInteiro", &args)? {
-        Valor::Inteiro(i) => Ok(Valor::Inteiro(*i)),
-        Valor::Decimal(f) => Ok(Valor::Inteiro(f.trunc() as i64)), // trunca em direção a zero
+        v @ (Valor::Inteiro(_) | Valor::GrandeInteiro(_)) => Ok(v.clone()),
+        // trunca em direção a zero
+        Valor::Decimal(_) => para_inteiro_exato("paraInteiro", &args, f64::trunc),
         Valor::Logico(b) => Ok(Valor::Inteiro(if *b { 1 } else { 0 })),
-        Valor::Texto(t) => t
-            .trim()
-            .parse::<i64>()
-            .map(Valor::Inteiro)
-            .map_err(|_| format!("não consegui converter o texto \"{}\" em inteiro", t)),
+        Valor::Texto(t) => ler_inteiro(t.trim())
+            .ok_or_else(|| format!("não consegui converter o texto \"{}\" em inteiro", t)),
         outro => Err(format!(
             "não é possível converter um '{}' em inteiro",
             outro.tipo_nome()
