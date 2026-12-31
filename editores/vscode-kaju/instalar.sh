@@ -18,19 +18,19 @@ VERSAO=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$DIR
 NOME="kaju-$VERSAO"
 
 # Pastas de extensões conhecidas: VS Code, VSCode OSS/VSCodium e code-server.
-CANDIDATOS="$HOME/.vscode/extensions $HOME/.vscode-oss/extensions $HOME/.vscodium/extensions $HOME/.vscode-server/extensions"
-
-ALVOS=""
-for d in $CANDIDATOS; do
-    [ -d "$d" ] && ALVOS="$ALVOS $d"
+# Vão para "$@", e não para um texto, para aceitar espaço no caminho.
+set --
+for d in "$HOME/.vscode/extensions" "$HOME/.vscode-oss/extensions" "$HOME/.vscodium/extensions" "$HOME/.vscode-server/extensions"; do
+    if [ -d "$d" ]; then set -- "$@" "$d"; fi
 done
 # Se nenhuma existir, assume o VS Code padrão.
-[ -n "$ALVOS" ] || ALVOS="$HOME/.vscode/extensions"
+[ $# -gt 0 ] || set -- "$HOME/.vscode/extensions"
 
-for base in $ALVOS; do
+for base in "$@"; do
     mkdir -p "$base"
-    # Remove versões antigas da extensão para não duplicar.
-    rm -rf "$base"/kaju-*
+    # Remove versões antigas da extensão para não duplicar. O dígito depois do
+    # traço evita apagar outra extensão que comece com "kaju-".
+    rm -rf "$base"/kaju-[0-9]*
     destino="$base/$NOME"
     mkdir -p "$destino"
     # Copia apenas os arquivos da extensão (sem os scripts de instalação).

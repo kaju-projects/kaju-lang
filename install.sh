@@ -33,7 +33,8 @@ fi
 
 # 2. Compila em modo release.
 echo "kaju: compilando (cargo build --release)..."
-cargo build --release
+# --target-dir: o binário fica sempre no mesmo lugar, mesmo com CARGO_TARGET_DIR definido.
+cargo build --release --locked --target-dir "$RAIZ/target"
 
 # 3. Copia o binário para a pasta de destino.
 BIN="$RAIZ/target/release/kaju"
