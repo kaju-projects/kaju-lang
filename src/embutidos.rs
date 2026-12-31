@@ -303,6 +303,9 @@ fn aleatorio(args: Vec<Valor>) -> Result<Valor, String> {
     Ok(Valor::Decimal(proximo_aleatorio()))
 }
 
+/// Maior quantidade de itens que `intervalo` aceita criar.
+const LIMITE_INTERVALO: i128 = 50_000_000;
+
 /// intervalo(inicio, fim) -> lista de inteiros [inicio, fim).
 fn intervalo(args: Vec<Valor>) -> Result<Valor, String> {
     if args.len() != 2 {
@@ -313,7 +316,17 @@ fn intervalo(args: Vec<Valor>) -> Result<Valor, String> {
     }
     let inicio = como_inteiro("intervalo", &args[0])?;
     let fim = como_inteiro("intervalo", &args[1])?;
-    let itens: Vec<Valor> = (inicio..fim).map(Valor::Inteiro).collect();
+    let grande_demais =
+        || format!("'intervalo' de {inicio} até {fim} geraria uma lista grande demais; use 'para'");
+    let quantos = (i128::from(fim) - i128::from(inicio)).max(0);
+    if quantos > LIMITE_INTERVALO {
+        return Err(grande_demais());
+    }
+    let mut itens: Vec<Valor> = Vec::new();
+    itens
+        .try_reserve_exact(quantos as usize)
+        .map_err(|_| grande_demais())?;
+    itens.extend((inicio..fim).map(Valor::Inteiro));
     Ok(Valor::Lista(Rc::new(RefCell::new(itens))))
 }
 
@@ -504,6 +517,13 @@ fn formate_decimal(args: Vec<Valor>) -> Result<Valor, String> {
     let casas = como_inteiro("formateDecimal", &args[1])?;
     if casas < 0 {
         return Err("'formateDecimal' não aceita número de casas negativo".into());
+    }
+    // o formatador do Rust não vai além disso
+    if casas > i64::from(u16::MAX) {
+        return Err(format!(
+            "'formateDecimal' aceita no máximo {} casas, mas recebeu {casas}",
+            u16::MAX
+        ));
     }
     Ok(Valor::Texto(format!("{:.*}", casas as usize, n)))
 }

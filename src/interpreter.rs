@@ -2440,7 +2440,8 @@ impl Interpretador {
                 if *y == 0 {
                     return Err(zero(span));
                 }
-                Ok(Valor::Inteiro(x % y))
+                // o menor i64 % -1 estoura na divisão de máquina; o resto é 0
+                Ok(Valor::Inteiro(x.wrapping_rem(*y)))
             }
             _ if a.como_big().is_some() && b.como_big().is_some() => {
                 let (x, y) = (a.como_big().unwrap(), b.como_big().unwrap());

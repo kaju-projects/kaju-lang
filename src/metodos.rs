@@ -265,6 +265,9 @@ fn ordenar_lista(l: &ListaRef) -> Result<(), ErroMetodo> {
 
 // ---- Métodos de texto ----
 
+/// Maior texto (em bytes) que `repita` aceita criar.
+const LIMITE_TEXTO: usize = 512 * 1024 * 1024;
+
 fn metodo_texto(t: &str, nome: &str, args: Vec<Valor>) -> Result<Valor, ErroMetodo> {
     match nome {
         "maiusculas" => {
@@ -317,6 +320,12 @@ fn metodo_texto(t: &str, nome: &str, args: Vec<Valor>) -> Result<Valor, ErroMeto
         "repita" => {
             checar_aridade(nome, &args, 1)?;
             let n = arg_indice(nome, &args, 0)?;
+            if t.len().checked_mul(n).is_none_or(|t| t > LIMITE_TEXTO) {
+                return Err((
+                    "K203",
+                    format!("'repita' geraria um texto grande demais ({n} repetições)"),
+                ));
+            }
             Ok(Valor::Texto(t.repeat(n)))
         }
         "indiceDe" => {

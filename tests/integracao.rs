@@ -1454,3 +1454,26 @@ fn estruturas_ciclicas_nao_derrubam_o_processo() {
          'paraJSON': a estrutura contém a si mesma e não pode virar JSON\nK203\n[[0],[0]]\n"
     );
 }
+
+#[test]
+fn entradas_extremas_dao_erro_em_vez_de_panic() {
+    let (out, err, ok) = rodar(
+        r#"
+        var menor = -9223372036854775807 - 1
+        escreva(menor % -1, menor / -1)
+        tente { "ab".repita(9223372036854775807) } capture (erro) { escreva(erro.codigo) }
+        tente { "a".repita(100000000000) } capture (erro) { escreva(erro.codigo) }
+        escreva("".repita(9223372036854775807) == "")
+        tente { intervalo(0, 9223372036854775807) } capture (erro) { escreva(erro.codigo) }
+        tente { intervalo(menor, 9223372036854775807) } capture (erro) { escreva(erro.codigo) }
+        escreva(intervalo(5, menor), intervalo(2, 5))
+        tente { formateDecimal(1.5, 100000) } capture (erro) { escreva(erro.codigo) }
+        escreva(formateDecimal(1.5, 3))
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(
+        out,
+        "0 9223372036854776000\nK203\nK203\nverdadeiro\nK203\nK203\n[] [2, 3, 4]\nK203\n1.500\n"
+    );
+}
