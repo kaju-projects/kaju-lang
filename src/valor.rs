@@ -1,11 +1,12 @@
 //! Modelo de valores em tempo de execução do kaju.
 
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use num_bigint::BigInt;
-use num_traits::ToPrimitive;
+use num_traits::{FromPrimitive, ToPrimitive};
 
 use crate::ambiente::Ambiente;
 use crate::ast::{Cmd, Parametro};
@@ -171,6 +172,52 @@ impl Valor {
         }
     }
 
+    /// Ordem exata entre dois números: inteiros não passam por `f64`, que
+    /// perde precisão acima de 2^53. `None` com NaN ou se não forem números.
+    pub fn comparar_numeros(&self, outro: &Valor) -> Option<Ordering> {
+        match (self, outro) {
+            (Valor::Inteiro(a), Valor::Inteiro(b)) => Some(a.cmp(b)),
+            (Valor::Decimal(a), Valor::Decimal(b)) => a.partial_cmp(b),
+            (Valor::Decimal(f), inteiro) => inteiro.comparar_com_decimal(*f).map(Ordering::reverse),
+            (inteiro, Valor::Decimal(f)) => inteiro.comparar_com_decimal(*f),
+            _ => Some(self.como_big()?.cmp(&outro.como_big()?)),
+        }
+    }
+
+    fn comparar_com_decimal(&self, f: f64) -> Option<Ordering> {
+        // até 2^53 a conversão para f64 é exata
+        if let Valor::Inteiro(i) = self {
+            if i.unsigned_abs() <= 1 << 53 {
+                return (*i as f64).partial_cmp(&f);
+            }
+        }
+        let inteiro = self.como_big()?;
+        if f.is_nan() {
+            return None;
+        }
+        let Some(truncado) = BigInt::from_f64(f.trunc()) else {
+            // só sobram os infinitos
+            return Some(if f > 0.0 {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            });
+        };
+        // empatando na parte inteira, a fração decide
+        Some(
+            inteiro
+                .cmp(&truncado)
+                .then_with(|| 0.0.partial_cmp(&f.fract()).unwrap_or(Ordering::Equal)),
+        )
+    }
+
+    /// Ordem total de números para ordenar listas: NaN vai para o fim.
+    pub fn ordem_numerica(&self, outro: &Valor) -> Ordering {
+        let eh_nan = |v: &Valor| matches!(v, Valor::Decimal(f) if f.is_nan());
+        self.comparar_numeros(outro)
+            .unwrap_or_else(|| eh_nan(self).cmp(&eh_nan(outro)))
+    }
+
     /// Valor como `BigInt`, se for um inteiro (exato ou grande).
     pub fn como_big(&self) -> Option<BigInt> {
         match self {
@@ -253,7 +300,7 @@ impl Valor {
             (
                 Valor::Inteiro(_) | Valor::GrandeInteiro(_) | Valor::Decimal(_),
                 Valor::Inteiro(_) | Valor::GrandeInteiro(_) | Valor::Decimal(_),
-            ) => self.como_f64() == outro.como_f64(),
+            ) => self.comparar_numeros(outro) == Some(Ordering::Equal),
             (Valor::Texto(a), Valor::Texto(b)) => a == b,
             (Valor::Logico(a), Valor::Logico(b)) => a == b,
             (Valor::Nulo, Valor::Nulo) => true,

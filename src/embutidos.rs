@@ -1,13 +1,16 @@
 //! Funções embutidas (biblioteca padrão global) — ver a especificação.
 
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ambiente::Ambiente;
 use crate::pilha;
 use crate::saida;
-use crate::valor::{Nativa, Valor};
+use crate::valor::{Nativa, Valor, inteiro_de_big};
+use num_bigint::BigInt;
+use num_traits::FromPrimitive;
 
 /// Registra todas as funções embutidas no ambiente global.
 pub fn registrar(amb: &Rc<RefCell<Ambiente>>) {
@@ -248,7 +251,9 @@ fn raiz(args: Vec<Valor>) -> Result<Valor, String> {
 fn absoluto(args: Vec<Valor>) -> Result<Valor, String> {
     // Preserva o tipo: inteiro -> inteiro, decimal -> decimal.
     match um_argumento("absoluto", &args)? {
-        Valor::Inteiro(i) => Ok(Valor::Inteiro(i.abs())),
+        // o módulo do menor i64 não cabe em i64: vira inteiro grande
+        Valor::Inteiro(i) => Ok(inteiro_de_big(BigInt::from(i.unsigned_abs()))),
+        Valor::GrandeInteiro(n) => Ok(inteiro_de_big(BigInt::from(n.magnitude().clone()))),
         Valor::Decimal(f) => Ok(Valor::Decimal(f.abs())),
         outro => Err(format!(
             "'absoluto' espera um 'numero', mas recebeu um '{}'",
@@ -259,15 +264,29 @@ fn absoluto(args: Vec<Valor>) -> Result<Valor, String> {
 
 // piso/teto/arredonde produzem números inteiros por definição.
 fn piso(args: Vec<Valor>) -> Result<Valor, String> {
-    Ok(Valor::Inteiro(um_numero("piso", &args)?.floor() as i64))
+    para_inteiro_exato("piso", &args, f64::floor)
 }
 
 fn teto(args: Vec<Valor>) -> Result<Valor, String> {
-    Ok(Valor::Inteiro(um_numero("teto", &args)?.ceil() as i64))
+    para_inteiro_exato("teto", &args, f64::ceil)
 }
 
 fn arredonde(args: Vec<Valor>) -> Result<Valor, String> {
-    Ok(Valor::Inteiro(um_numero("arredonde", &args)?.round() as i64))
+    para_inteiro_exato("arredonde", &args, f64::round)
+}
+
+/// Inteiros passam direto; decimais são arredondados sem limite de tamanho.
+fn para_inteiro_exato(
+    nome: &str,
+    args: &[Valor],
+    arredondar: fn(f64) -> f64,
+) -> Result<Valor, String> {
+    match um_argumento(nome, args)? {
+        v @ (Valor::Inteiro(_) | Valor::GrandeInteiro(_)) => Ok(v.clone()),
+        outro => BigInt::from_f64(arredondar(como_numero(nome, outro)?))
+            .map(inteiro_de_big)
+            .ok_or_else(|| format!("'{nome}' não aceita NaN nem infinito")),
+    }
 }
 
 fn potencia(args: Vec<Valor>) -> Result<Valor, String> {
@@ -277,19 +296,36 @@ fn potencia(args: Vec<Valor>) -> Result<Valor, String> {
             args.len()
         ));
     }
-    // inteiro^inteiro(>=0) -> inteiro (decimal em caso de estouro); senão decimal.
-    if let (Valor::Inteiro(base), Valor::Inteiro(exp)) = (&args[0], &args[1]) {
-        if *exp >= 0 {
-            if let Ok(e) = u32::try_from(*exp) {
-                if let Some(r) = base.checked_pow(e) {
-                    return Ok(Valor::Inteiro(r));
-                }
-            }
+    // inteiro^inteiro(>=0) -> inteiro exato; senão decimal.
+    if let (Some(base), Some(exp)) = (args[0].como_big(), args[1].como_big()) {
+        if exp >= BigInt::from(0) {
+            return potencia_inteira(base, exp);
         }
     }
     let base = como_numero("potencia", &args[0])?;
     let exp = como_numero("potencia", &args[1])?;
     Ok(Valor::Decimal(base.powf(exp)))
+}
+
+/// Tamanho máximo aproximado do resultado (cerca de 300 mil dígitos).
+const LIMITE_BITS_POTENCIA: u64 = 1_000_000;
+
+fn potencia_inteira(base: BigInt, exp: BigInt) -> Result<Valor, String> {
+    // 0, 1 e -1 não crescem, então aceitam qualquer expoente
+    if base.bits() <= 1 {
+        let par = !exp.bit(0);
+        let r = if exp == BigInt::from(0) || (par && base < BigInt::from(0)) {
+            BigInt::from(1)
+        } else {
+            base
+        };
+        return Ok(inteiro_de_big(r));
+    }
+    u32::try_from(&exp)
+        .ok()
+        .filter(|&e| base.bits().saturating_mul(u64::from(e)) <= LIMITE_BITS_POTENCIA)
+        .map(|e| inteiro_de_big(base.pow(e)))
+        .ok_or_else(|| format!("'potencia' geraria um número grande demais (expoente {exp})"))
 }
 
 fn aleatorio(args: Vec<Valor>) -> Result<Valor, String> {
@@ -550,17 +586,16 @@ fn extremo(nome: &str, args: &[Valor], escolher_maior: bool) -> Result<Valor, St
         return Err(format!("'{}' espera pelo menos 2 números", nome));
     }
     let mut melhor = args[0].clone();
-    let mut melhor_f = como_numero(nome, &args[0])?;
+    como_numero(nome, &args[0])?;
+    let procurada = if escolher_maior {
+        Ordering::Greater
+    } else {
+        Ordering::Less
+    };
     for v in &args[1..] {
-        let f = como_numero(nome, v)?;
-        let troca = if escolher_maior {
-            f > melhor_f
-        } else {
-            f < melhor_f
-        };
-        if troca {
+        como_numero(nome, v)?;
+        if v.comparar_numeros(&melhor) == Some(procurada) {
             melhor = v.clone();
-            melhor_f = f;
         }
     }
     Ok(melhor)

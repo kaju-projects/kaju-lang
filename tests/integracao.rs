@@ -1521,3 +1521,60 @@ fn disco_cheio_na_saida_da_mensagem_curta() {
         assert_eq!(err.lines().count(), 1, "stderr: {err}");
     }
 }
+
+#[test]
+fn inteiros_extremos_dao_resultado_exato() {
+    let (out, err, ok) = rodar(
+        r#"
+        var max = 9223372036854775807
+        var menor = -max - 1
+        escreva([max, 1].soma(), [max, max, -max].soma())
+        escreva([max + 1, 1].soma())
+        escreva(absoluto(menor), absoluto(-max - 2), absoluto(-3))
+        escreva(potencia(2, 100), potencia(3, 4), potencia(2, -1), potencia(-1, max + 1))
+        tente { potencia(2, max) } capture (erro) { escreva(erro.codigo) }
+        escreva(piso(max), teto(max + 1), arredonde(100000000000000000000.0), piso(-2.5))
+        tente { piso(potencia(10.0, 400)) } capture (erro) { escreva(erro.codigo) }
+        tente { teto(potencia(-8, 0.5)) } capture (erro) { escreva(erro.codigo) }
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(
+        out,
+        "9223372036854775808 9223372036854775807\n9223372036854775809\n\
+         9223372036854775808 9223372036854775809 3\n\
+         1267650600228229401496703205376 81 0.5 1\nK203\n\
+         9223372036854775807 9223372036854775808 100000000000000000000 -3\nK203\nK203\n"
+    );
+}
+
+#[test]
+fn inteiros_acima_de_2_elevado_a_53_comparam_e_contam_certo() {
+    let (out, err, ok) = rodar(
+        r#"
+        var a = 9007199254740993
+        var b = 9007199254740992
+        var f = 9007199254740992.0
+        escreva(a > b, a == f, a > f, f < a, b == f, 2 < 2.5, -3 > -2.5)
+        var l = [a, b]
+        l.ordene()
+        escreva(l)
+        l = [a, b]
+        l.ordenePor(funcao(x) { retorne x })
+        escreva(l, maximo(b, a), minimo(a, b))
+        para i de b ate b + 2 { escreva(i) }
+        para i de 9223372036854775806 ate 9223372036854775807 { escreva(i) }
+        para i de 9223372036854775808 ate 9223372036854775806 passo -1 { escreva(i) }
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(
+        out,
+        "verdadeiro falso verdadeiro verdadeiro verdadeiro verdadeiro falso\n\
+         [9007199254740992, 9007199254740993]\n\
+         [9007199254740992, 9007199254740993] 9007199254740993 9007199254740992\n\
+         9007199254740992\n9007199254740993\n9007199254740994\n\
+         9223372036854775806\n9223372036854775807\n\
+         9223372036854775808\n9223372036854775807\n9223372036854775806\n"
+    );
+}

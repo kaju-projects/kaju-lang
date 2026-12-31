@@ -141,7 +141,7 @@ $"..."                    (prefixo de texto interpolado, com {} internos)
 - `%` (resto) dá inteiro entre inteiros, decimal caso contrário.
 - Comparações são matemáticas: `5 == 5.0` → `verdadeiro`.
 - Ao imprimir, decimais mostram o ponto (`5.0`) para se distinguirem de inteiros (`5`).
-- `piso`, `teto`, `arredonde` retornam inteiro; `raiz` e `aleatorio` retornam decimal; `potencia` retorna inteiro quando base e expoente são inteiros (expoente ≥ 0), senão decimal; `absoluto` preserva o tipo.
+- `piso`, `teto`, `arredonde` retornam inteiro; `raiz` e `aleatorio` retornam decimal; `potencia` retorna inteiro quando base e expoente são inteiros (expoente ≥ 0), senão decimal; `absoluto` preserva o tipo. O resultado inteiro de `potencia` é exato até cerca de 300 mil dígitos; acima disso é erro. `piso`, `teto` e `arredonde` recusam NaN e infinito.
 - **Precisão arbitrária:** quando `+ - *` (ou a negação, ou um literal) entre inteiros ultrapassa os 64 bits (-9223372036854775808 a 9223372036854775807), o inteiro é promovido automaticamente, mantendo o valor **exato** (ex.: fatoriais grandes). Os valores voltam a caber em i64 sempre que possível, então a promoção é transparente. (Antes, isso dava o erro `K222`, hoje não emitido — ver §11.3.)
 
 > Divisão inteira não usa `//` (que é comentário); use `piso(a / b)`.

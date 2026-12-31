@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::iter::successors;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -27,6 +28,33 @@ enum Fluxo {
     Retorna(Valor),
     Pare,
     Continue,
+}
+
+/// Valores percorridos por `para i de A ate B passo C`. Com os três inteiros a
+/// contagem é exata; um contador `f64` deixaria de avançar acima de 2^53.
+fn valores_do_para(de: &Valor, ate: &Valor, passo: &Valor) -> Box<dyn Iterator<Item = Valor>> {
+    if let (Valor::Inteiro(de), Valor::Inteiro(ate), Valor::Inteiro(passo)) = (de, ate, passo) {
+        let (de, ate, passo) = (*de, *ate, *passo);
+        return Box::new(
+            successors(Some(de), move |i| i.checked_add(passo))
+                .take_while(move |i| if passo > 0 { *i <= ate } else { *i >= ate })
+                .map(Valor::Inteiro),
+        );
+    }
+    if let (Some(de), Some(ate), Some(passo)) = (de.como_big(), ate.como_big(), passo.como_big()) {
+        let sobe = passo > BigInt::from(0);
+        return Box::new(
+            successors(Some(de), move |i| Some(i + &passo))
+                .take_while(move |i| if sobe { *i <= ate } else { *i >= ate })
+                .map(inteiro_de_big),
+        );
+    }
+    let [de, ate, passo] = [de, ate, passo].map(|v| v.como_f64().unwrap());
+    Box::new(
+        successors(Some(de), move |x| Some(x + passo))
+            .take_while(move |x| if passo > 0.0 { *x <= ate } else { *x >= ate })
+            .map(Valor::Decimal),
+    )
 }
 
 /// Resultado de um único teste rodado por `kaju teste`.
@@ -479,18 +507,8 @@ impl Interpretador {
                     Some(e) => Some(self.numero(e, amb, "o passo do laço 'para'")?),
                     None => None,
                 };
-                // A variável do laço é inteira quando todos os limites e o passo são inteiros.
-                let inteiros = matches!(de_v, Valor::Inteiro(_))
-                    && matches!(ate_v, Valor::Inteiro(_))
-                    && passo_v
-                        .as_ref()
-                        .is_none_or(|p| matches!(p, Valor::Inteiro(_)));
-                let inicio = de_v.como_f64().unwrap();
-                let fim = ate_v.como_f64().unwrap();
-                let incremento = passo_v
-                    .as_ref()
-                    .map(|p| p.como_f64().unwrap())
-                    .unwrap_or(1.0);
+                let passo_v = passo_v.unwrap_or(Valor::Inteiro(1));
+                let incremento = passo_v.como_f64().unwrap();
                 if incremento == 0.0 {
                     return Err(Diagnostico::novo(
                         "K205",
@@ -499,15 +517,7 @@ impl Interpretador {
                     )
                     .com_rotulo("um passo zero nunca termina o laço"));
                 }
-                let mut passo_atual = inicio;
-                while (incremento > 0.0 && passo_atual <= fim)
-                    || (incremento < 0.0 && passo_atual >= fim)
-                {
-                    let valor = if inteiros {
-                        Valor::Inteiro(passo_atual as i64)
-                    } else {
-                        Valor::Decimal(passo_atual)
-                    };
+                for valor in valores_do_para(&de_v, &ate_v, &passo_v) {
                     let filho = Ambiente::com_pai(amb.clone());
                     filho.borrow_mut().definir(variavel.clone(), valor, false);
                     match self.executar_bloco(corpo, &filho)? {
@@ -515,7 +525,6 @@ impl Interpretador {
                         Fluxo::Pare => break,
                         Fluxo::Retorna(v) => return Ok(Fluxo::Retorna(v)),
                     }
-                    passo_atual += incremento;
                 }
                 Ok(Fluxo::Segue)
             }
@@ -1569,10 +1578,8 @@ impl Interpretador {
         use std::cmp::Ordering;
         match (a, b) {
             (Valor::Texto(x), Valor::Texto(y)) => x.cmp(y),
-            _ => match (a.como_f64(), b.como_f64()) {
-                (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
-                _ => Ordering::Equal,
-            },
+            _ if a.como_f64().is_some() && b.como_f64().is_some() => a.ordem_numerica(b),
+            _ => Ordering::Equal,
         }
     }
 
@@ -2473,19 +2480,11 @@ impl Interpretador {
         let ordem = match (a, b) {
             // texto compara em ordem alfabética (lexicográfica)
             (Valor::Texto(x), Valor::Texto(y)) => x.cmp(y),
-            // dois inteiros (com algum grande): comparação exata via BigInt
-            _ if matches!(a, Valor::Inteiro(_) | Valor::GrandeInteiro(_))
-                && matches!(b, Valor::Inteiro(_) | Valor::GrandeInteiro(_)) =>
-            {
-                a.como_big().unwrap().cmp(&b.como_big().unwrap())
-            }
-            _ => match (a.como_f64(), b.como_f64()) {
-                (Some(x), Some(y)) => match x.partial_cmp(&y) {
-                    Some(o) => o,
-                    None => return Ok(Valor::Logico(false)),
-                },
-                _ => return Err(self.erro_tipos(simbolo, a, b, span)),
+            _ if a.como_f64().is_some() && b.como_f64().is_some() => match a.comparar_numeros(b) {
+                Some(o) => o,
+                None => return Ok(Valor::Logico(false)),
             },
+            _ => return Err(self.erro_tipos(simbolo, a, b, span)),
         };
         Ok(Valor::Logico(f(ordem)))
     }

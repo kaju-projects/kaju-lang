@@ -6,7 +6,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::valor::{DicRef, ListaRef, Valor};
+use crate::valor::{DicRef, ListaRef, Valor, inteiro_de_big};
+use num_bigint::BigInt;
 
 /// Erro de um método: código de diagnóstico (`Kxxx`) + mensagem. O interpretador
 /// converte isso num `Diagnostico` completo, preservando o código correto.
@@ -209,15 +210,27 @@ fn metodo_lista(l: &ListaRef, nome: &str, args: Vec<Valor>) -> Result<Valor, Err
 /// Soma os itens de uma lista de números. Inteiro se todos forem inteiros.
 fn somar_lista(l: &ListaRef) -> Result<Valor, ErroMetodo> {
     let lista = l.borrow();
-    let todos_inteiros = lista.iter().all(|v| matches!(v, Valor::Inteiro(_)));
+    let todos_inteiros = lista
+        .iter()
+        .all(|v| matches!(v, Valor::Inteiro(_) | Valor::GrandeInteiro(_)));
     if todos_inteiros {
+        // soma em i64 e só recorre a inteiro grande quando estoura
         let mut total: i64 = 0;
+        let mut excesso = BigInt::from(0);
         for v in lista.iter() {
-            if let Valor::Inteiro(i) = v {
-                total = total.wrapping_add(*i);
+            match v {
+                Valor::Inteiro(i) => match total.checked_add(*i) {
+                    Some(t) => total = t,
+                    None => {
+                        excesso += total;
+                        total = *i;
+                    }
+                },
+                Valor::GrandeInteiro(n) => excesso += n,
+                _ => {}
             }
         }
-        Ok(Valor::Inteiro(total))
+        Ok(inteiro_de_big(excesso + total))
     } else {
         let mut total = 0.0;
         for v in lista.iter() {
@@ -242,12 +255,7 @@ fn ordenar_lista(l: &ListaRef) -> Result<(), ErroMetodo> {
     let todos_textos = lista.iter().all(|v| matches!(v, Valor::Texto(_)));
 
     if todos_numeros {
-        lista.sort_by(|a, b| {
-            a.como_f64()
-                .unwrap()
-                .partial_cmp(&b.como_f64().unwrap())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        lista.sort_by(|a, b| a.ordem_numerica(b));
         Ok(())
     } else if todos_textos {
         lista.sort_by(|a, b| match (a, b) {
