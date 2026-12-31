@@ -2,7 +2,7 @@
 
 > Documento normativo do **kaju** — linguagem de programação de alto nível, **interpretada**, de **uso geral** e com sintaxe e biblioteca **totalmente em português**.
 > O interpretador é escrito em **Rust**. O código kaju roda direto no interpretador, sem gerar arquivo intermediário (mesmo modelo do CPython, trocando C por Rust).
-> Versão da especificação: **1.1** · Estilo de sintaxe: **moderno** (chaves `{ }`, enxuto).
+> Versão da especificação: **1.2** · Estilo de sintaxe: **moderno** (chaves `{ }`, enxuto).
 
 ## Sumário
 1. [Visão geral](#1-visão-geral)
@@ -681,7 +681,7 @@ Cada código de erro (`Kxxx`) tem uma página de explicação longa, consultáve
 
 ### 11.2 Exemplos
 
-Saídas reais do interpretador 1.1.0. Depois de cada uma ele ainda imprime a linha `dica: rode 'kaju explique Kxxx' para entender este erro.`
+Saídas reais do interpretador. Depois de cada uma ele ainda imprime a linha `dica: rode 'kaju explique Kxxx' para entender este erro.`
 
 **Variável não definida (provável erro de digitação):**
 ```

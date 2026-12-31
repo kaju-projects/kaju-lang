@@ -47,7 +47,7 @@ fn comando() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("--versao") | Some("-v") | Some("versao") => {
-            saida::linha(&format!("kaju {}", env!("CARGO_PKG_VERSION")));
+            saida::linha(&format!("kaju {}", versao()));
             ExitCode::SUCCESS
         }
         Some(caminho) => executar_arquivo(caminho),
@@ -56,6 +56,13 @@ fn comando() -> ExitCode {
             ExitCode::SUCCESS
         }
     }
+}
+
+/// A versão como o kaju a mostra: "1.2", e "1.2.1" só quando há correção.
+/// O Cargo exige os três números.
+fn versao() -> &'static str {
+    let completa = env!("CARGO_PKG_VERSION");
+    completa.strip_suffix(".0").unwrap_or(completa)
 }
 
 fn mostrar_ajuda() {
@@ -78,7 +85,7 @@ No REPL: digite código e Enter; as setas ↑/↓ navegam no histórico;
 Ctrl+D sai.
 
 Documentação: o livro em docs/livro e a especificação em ESPECIFICACAO.md.",
-        env!("CARGO_PKG_VERSION")
+        versao()
     ));
 }
 

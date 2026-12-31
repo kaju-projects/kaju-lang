@@ -72,16 +72,13 @@ jobs:
 
       - name: Conferir tag e Cargo.toml
         run: |
+          # a tag é curta (v1.2); o Cargo exige três números (1.2.0)
           versao="${GITHUB_REF_NAME#v}"
+          case "$versao" in *.*.*) ;; *) versao="$versao.0" ;; esac
           grep -qx "version = \"$versao\"" Cargo.toml
 
       - name: Notas a partir do CHANGELOG
-        run: |
-          versao="${GITHUB_REF_NAME#v}"
-          awk -v v="$versao" '
-            /^## \[/ { if (achou) exit; achou = index($0, "## [" v "]") == 1; next }
-            achou' CHANGELOG.md > notas.md
-          test -s notas.md
+        run: sh .github/notas-da-versao.sh "${GITHUB_REF_NAME#v}" > notas.md
 
       - uses: actions/download-artifact@v8
         with:

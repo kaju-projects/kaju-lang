@@ -49,7 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck -e SC1007 install.sh editores/linux/*.sh editores/vscode-kaju/*.sh
+      - run: shellcheck -e SC1007 .github/*.sh install.sh editores/linux/*.sh editores/vscode-kaju/*.sh
 
   dependencias:
     name: Auditoria de dependências
