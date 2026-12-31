@@ -2,7 +2,7 @@
 
 > Documento normativo do **kaju** — linguagem de programação de alto nível, **interpretada**, de **uso geral** e com sintaxe e biblioteca **totalmente em português**.
 > O interpretador é escrito em **Rust**. O código kaju roda direto no interpretador, sem gerar arquivo intermediário (mesmo modelo do CPython, trocando C por Rust).
-> Versão da especificação: **0.1 (rascunho)** · Estilo de sintaxe: **moderno** (chaves `{ }`, enxuto).
+> Versão da especificação: **1.1** · Estilo de sintaxe: **moderno** (chaves `{ }`, enxuto).
 
 ## Sumário
 1. [Visão geral](#1-visão-geral)
@@ -69,6 +69,9 @@ para cada fruta em frutas {
 ### 2.2 Identificadores
 Começam por letra (incluindo acentuadas) ou `_`, seguidos de letras, dígitos ou `_`.
 Válidos: `nome`, `total_geral`, `número`, `_temp`. Diferenciam maiúsculas de minúsculas.
+As palavras reservadas (§2.3) não podem ser usadas como nome; isso vale também para as curtas, como `e`, `de`, `em`, `ate`, `base` e `padrao`.
+
+Não há separador de comandos (`;` é erro `K101`). Uma linha que começa com `[` ou `(` continua a expressão da linha anterior, como indexação ou chamada. Guarde o valor em uma variável ou passe-o direto a uma função para evitar isso.
 
 ### 2.3 Palavras-chave reservadas
 São 41 palavras reservadas:
@@ -138,7 +141,7 @@ $"..."                    (prefixo de texto interpolado, com {} internos)
 - `%` (resto) dá inteiro entre inteiros, decimal caso contrário.
 - Comparações são matemáticas: `5 == 5.0` → `verdadeiro`.
 - Ao imprimir, decimais mostram o ponto (`5.0`) para se distinguirem de inteiros (`5`).
-- `piso`, `teto`, `arredonde` retornam inteiro; `raiz` e `aleatorio` retornam decimal; `potencia` retorna inteiro quando base e expoente são inteiros (expoente ≥ 0), senão decimal; `absoluto` preserva o tipo.
+- `piso`, `teto`, `arredonde` retornam inteiro; `raiz` e `aleatorio` retornam decimal; `potencia` retorna inteiro quando base e expoente são inteiros (expoente ≥ 0), senão decimal; `absoluto` preserva o tipo. O resultado inteiro de `potencia` é exato até cerca de 300 mil dígitos; acima disso é erro. `piso`, `teto` e `arredonde` recusam NaN e infinito.
 - **Precisão arbitrária:** quando `+ - *` (ou a negação, ou um literal) entre inteiros ultrapassa os 64 bits (-9223372036854775808 a 9223372036854775807), o inteiro é promovido automaticamente, mantendo o valor **exato** (ex.: fatoriais grandes). Os valores voltam a caber em i64 sempre que possível, então a promoção é transparente. (Antes, isso dava o erro `K222`, hoje não emitido — ver §11.3.)
 
 > Divisão inteira não usa `//` (que é comentário); use `piso(a / b)`.
@@ -248,9 +251,10 @@ Segue exatamente a cadeia do analisador sintático:
 
 `alvo[inicio:fim]` **fatia** uma lista ou texto, devolvendo os elementos de `inicio` até logo **antes** de `fim`. Ambos os limites são opcionais (`[inicio:]`, `[:fim]`, `[:]`) e podem ser **negativos**, contando a partir do fim (`-1` é o último). Limites fora da faixa são ajustados ao tamanho, então o fatiamento nunca gera erro de índice. O resultado é sempre uma nova lista/texto.
 ```kaju
-[10, 20, 30, 40][1:3]   // [20, 30]
-[10, 20, 30, 40][:-1]   // [10, 20, 30]
-"kaju"[-2:]             // "ju"
+var numeros = [10, 20, 30, 40]
+escreva(numeros[1:3])   // [20, 30]
+escreva(numeros[:-1])   // [10, 20, 30]
+escreva("kaju"[-2:])    // ju
 ```
 
 ---
@@ -402,7 +406,7 @@ Em listas e argumentos, `...` espera uma `lista`; em dicionários, um `dicionari
 funcao soma3(x, y, z) { retorne x + y + z }
 soma3(...[1, 2, 3])              // 6
 var todos = [...listaA, ...listaB]
-var config = {...padrao, "modo": "escuro"}
+var config = {...base_config, "modo": "escuro"}
 ```
 
 ---
@@ -547,6 +551,7 @@ Erros de execução podem ser **capturados** em tempo de execução, sem travar 
 
 ```kaju
 tente {
+    var a = 5
     var x = 10 / (a - a)          // dispara erro de divisão por zero
 } capture (erro) {
     escreva("Falhou: " + erro.mensagem)
@@ -661,70 +666,59 @@ Cada código de erro (`Kxxx`) tem uma página de explicação longa, consultáve
 
 ### 11.2 Exemplos
 
+Saídas reais do interpretador 1.1.0. Depois de cada uma ele ainda imprime a linha `dica: rode 'kaju explique Kxxx' para entender este erro.`
+
 **Variável não definida (provável erro de digitação):**
 ```
 erro[K001]: a variável 'idde' não foi definida
-  --> programa.kaju:4:13
-   |
- 4 |     escreva(idde)
-   |             ^^^^ não existe nenhuma variável com este nome
-   |
-ajuda: você quis dizer 'idade', definida na linha 2?
-   |
- 4 |     escreva(idade)
-   |             ~~~~~
+ --> programa.kaju:4:13
+  |
+4 |     escreva(idde)
+  |             ^^^^ não existe nenhuma variável com este nome
+  |
+ajuda: você quis dizer 'idade'?
 ```
 
 **Tipos incompatíveis:**
 ```
 erro[K012]: operação '-' não se aplica entre 'texto' e 'numero'
-  --> programa.kaju:1:1
-   |
- 1 | "abc" - 1
-   | ^^^^^   ^ isto é um 'numero'
-   | |
-   | isto é um 'texto'
-   |
+ --> programa.kaju:1:1
+  |
+1 | "abc" - 1
+  | ^^^^^^^^^
+  |
 nota: o operador '-' só funciona entre dois valores do tipo 'numero'.
-ajuda: para juntar textos use '+'. Para converter, use 'paraNumero("abc")'.
 ```
 
 **Erro de sintaxe (bloco faltando):**
 ```
-erro[K005]: esperava '{' para abrir o corpo do 'se'
-  --> programa.kaju:3:14
-   |
- 3 |     se idade >= 18
-   |     --            ^ esperava '{' aqui
-   |     |
-   |     este 'se' precisa de um bloco entre chaves
-   |
-ajuda: envolva o corpo em chaves:
-   |
- 3 |     se idade >= 18 {
- 4 |         escreva("maior")
- 5 |     }
+erro[K005]: esperava '{' para abrir o bloco
+ --> programa.kaju:4:9
+  |
+4 |         escreva("maior")
+  |         ^^^^^^^ abra o bloco com '{'
+  |
 ```
 
 **Divisão por zero (execução):**
 ```
 erro[K020]: divisão por zero
-  --> programa.kaju:2:9
-   |
- 2 |     var x = 10 / (a - a)
-   |             ^^^^^^^^^^^^ o divisor vale 0 neste ponto
-   |
+ --> programa.kaju:2:13
+  |
+2 |     var x = 10 / (a - a)
+  |             ^^^^^^^^^^^ o divisor vale 0 neste ponto
+  |
 nota: a divisão por zero não é definida em kaju.
 ```
 
 ### 11.3 Categorias e códigos
-Cada erro tem um código `Kxxx` organizado em três faixas. Ao todo há **54 códigos** hoje; cada um tem uma página de explicação (`kaju explique Kxxx`), então esta seção descreve as faixas em vez de listar todos.
+Cada erro tem um código `Kxxx` organizado em três faixas. Ao todo há **56 códigos** hoje; cada um tem uma página de explicação (`kaju explique Kxxx`), então esta seção descreve as faixas em vez de listar todos.
 
-- **Núcleo — análise e semântica (`K0xx`, K001–K023).** É a faixa mais antiga e mistura:
-  - **sintaxe** — construção mal formada (ex.: `K005` `se`/bloco sem `{`, `K004` parênteses/argumentos, `K010` dicionário, `K013` classe, `K014` `novo`, `K015` `tente/capture`, `K019` ternário sem `:`, `K021` `escolha`, `K022` atribuição múltipla, `K023` argumento posicional depois de nomeado);
+- **Núcleo — análise e semântica (`K0xx`, K001–K024).** É a faixa mais antiga e mistura:
+  - **sintaxe** — construção mal formada (ex.: `K005` `se`/bloco sem `{`, `K004` parênteses/argumentos, `K010` dicionário, `K013` classe, `K014` `novo`, `K015` `tente/capture`, `K019` ternário sem `:`, `K021` `escolha`, `K022` atribuição múltipla, `K023` argumento posicional depois de nomeado, `K024` código aninhado fundo demais, com mais de 5000 níveis);
   - **execução** que nasceu junto do núcleo — `K001` variável não definida, `K012` operação entre tipos incompatíveis (também usada por bits/deslocamento), `K020` divisão por zero.
-- **Léxico (`K1xx`, K101–K104).** Caractere inesperado, texto sem fechar aspas, número mal formado, escape/interpolação inválidos.
-- **Execução (`K2xx`, K201–K231).** Erros em tempo de execução: `K201` número de argumentos, `K203` tipo de argumento de método, `K205` limites/passo inválidos do laço `para` (inclusive passo zero), `K206` índice fora da lista, `K211` método usado sem `()` (falta chamar), `K212` método inexistente, `K213` membro inexistente (campo/método de objeto ou membro estático de classe), `K222` (histórico) estouro de inteiro — não é mais emitido, pois inteiros têm precisão arbitrária e a operação é promovida em vez de falhar, `K224`/`K225` argumentos nomeados inválidos (parâmetro inexistente / informado duas vezes), `K226` argumentos nomeados onde não são aceitos, `K227` espalhamento (`...`) de um valor que não é a coleção esperada, `K231` afirmação falhou (`afirme`), entre outros.
+- **Léxico (`K1xx`, K101–K104).** `K101` caractere inesperado, `K102` comentário de bloco não fechado, `K103` texto sem fechar aspas, `K104` texto interpolado não fechado.
+- **Execução (`K2xx`, K201–K232).** Erros em tempo de execução: `K201` número de argumentos, `K203` tipo de argumento de método, `K205` limites/passo inválidos do laço `para` (inclusive passo zero), `K206` índice fora da lista, `K211` método usado sem `()` (falta chamar), `K212` método inexistente, `K213` membro inexistente (campo/método de objeto ou membro estático de classe), `K222` (histórico) estouro de inteiro — não é mais emitido, pois inteiros têm precisão arbitrária e a operação é promovida em vez de falhar, `K224`/`K225` argumentos nomeados inválidos (parâmetro inexistente / informado duas vezes), `K226` argumentos nomeados onde não são aceitos, `K227` espalhamento (`...`) de um valor que não é a coleção esperada, `K231` afirmação falhou (`afirme`), `K232` limite de recursão excedido (até 20000 chamadas aninhadas, ou menos se a pilha acabar antes; capturável com `tente`), entre outros.
 
 > Cada código tem uma página longa consultável com `kaju explique <codigo>` (ex.: `kaju explique K016`), à la `rustc --explain`. Ao relatar um erro, o interpretador ainda sugere `dica: rode 'kaju explique Kxxx'`.
 
@@ -833,36 +827,25 @@ funcao_anon   = "funcao" "(" [ params ] ")" bloco ;
 
 ## 13. Arquitetura do interpretador (Rust)
 
-Interpretador **tree-walking** (percorre a AST). Organização em crate único, módulos:
+Interpretador **tree-walking** (percorre a AST). Crate único, com estes módulos:
 
 ```
-kaju/
-├── Cargo.toml
-└── src/
-    ├── main.rs          // CLI: `kaju arquivo.kaju` e REPL
-    ├── lexer.rs         // texto  -> Vec<Token>  (com linha/coluna)
-    ├── token.rs         // enum Token
-    ├── parser.rs        // Vec<Token> -> AST  (descida recursiva)
-    ├── ast.rs           // enum Expr, enum Cmd (inclui Classe, Tente, Lance, Importe)
-    ├── interpreter.rs   // percorre a AST e executa
-    ├── ambiente.rs      // escopos (Rc<RefCell<HashMap<String, Valor>>>)
-    ├── valor.rs         // enum Valor (Numero, Texto, Logico, Lista, Dic, Funcao,
-    │                    //             Classe, Objeto, Nulo)
-    ├── classe.rs        // struct Classe { nome, metodos, superclasse } e Objeto
-    ├── modulo.rs        // carregamento/cache de arquivos importados
-    ├── embutidos.rs     // funções da stdlib (escreva, leia, tamanho...)
-    └── erros.rs         // struct Diagnostico + renderização em português
+src/
+├── main.rs          CLI, REPL, 'kaju explique' e 'kaju teste'
+├── token.rs         tokens e Span (linha, coluna, comprimento)
+├── lexer.rs         texto -> tokens
+├── ast.rs           árvore sintática (Expr, Cmd)
+├── parser.rs        tokens -> AST (descida recursiva)
+├── valor.rs         valores em tempo de execução
+├── ambiente.rs      escopos aninhados (closures)
+├── interpreter.rs   percorre a AST e executa
+├── metodos.rs       métodos de lista, texto e dicionário
+├── embutidos.rs     funções globais
+├── explicacoes.rs   textos do 'kaju explique'
+└── erros.rs         Diagnostico e sua renderização em português
 ```
 
-**Escolhas idiomáticas de Rust:**
-- `enum Valor` + `match` para o modelo de valores.
-- `enum Expr` / `enum Cmd` para a AST.
-- `Rc<RefCell<...>>` para ambientes/escopos aninhados e closures (permite compartilhamento e mutação). **Objetos** também são `Rc<RefCell<Objeto>>` (semântica de referência); **classes** são `Rc<Classe>` compartilhadas.
-- `Result<Valor, ErroKaju>` + operador `?` para propagar erros com linha/coluna.
-- Controle de fluxo (`retorne`, `pare`, `continue`) modelado como variantes de sinal internas (`Sinal::Retorno(Valor)`, `Sinal::Pare`, ...), capturadas pelo laço/função. **`lance`** é o `Sinal::Erro(Valor)`, capturado por um `tente`/`capture`; se ninguém captura, vira `Diagnostico` no topo.
-- Testes com `#[test]` por módulo + testes de ponta a ponta rodando programas `.kaju` de exemplo.
-
-**Dependências sugeridas:** `ariadne` ou `codespan-reporting` (erros ricos do §11); opcional `logos` (lexer) e `rustyline` (REPL com histórico).
+A renderização dos erros é própria, em `erros.rs`. As sugestões de "você quis dizer X?" usam distância de edição. O REPL usa `rustyline` e os inteiros grandes usam `num-bigint`.
 
 ---
 

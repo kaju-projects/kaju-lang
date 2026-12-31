@@ -142,9 +142,9 @@ var b = [4, 5]
 escreva([...a, ...b])          // [1, 2, 3, 4, 5]
 escreva([0, ...a, 99])         // [0, 1, 2, 3, 99]
 
-var padrao = {"cor": "azul", "tamanho": "M"}
-var escolha = {"tamanho": "G"}
-escreva({...padrao, ...escolha})  // {"cor": azul, "tamanho": G}
+var base_cores = {"cor": "azul", "tamanho": "M"}
+var pedido = {"tamanho": "G"}
+escreva({...base_cores, ...pedido})  // {"cor": azul, "tamanho": G}
 ```
 
 O mesmo `...` também espalha uma lista como argumentos de uma função — veja [Funções](./funcoes.md).

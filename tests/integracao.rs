@@ -1325,3 +1325,256 @@ fn acesso_opcional_e_coalescencia() {
         "Recife\nnulo\nnulo\nnulo\nOI\npadrao\nAna\n0\nsem cidade\n"
     );
 }
+
+#[test]
+fn atribuir_variavel_nao_declarada_da_k001_com_sugestao() {
+    for fonte in [
+        "var total = 0\ntotau = 1",
+        "var total = 0\nfuncao f() { totau = 1 }\nf()",
+    ] {
+        let (_, err, ok) = rodar(fonte);
+        assert!(!ok);
+        assert!(err.contains("K001"), "stderr: {err}");
+        assert!(err.contains("você quis dizer 'total'?"), "stderr: {err}");
+        assert!(err.contains("var totau = ..."), "stderr: {err}");
+        assert!(!err.contains("panicked"), "stderr: {err}");
+    }
+}
+
+#[test]
+fn recursao_profunda_funciona_e_recursao_infinita_da_k232() {
+    let (out, err, ok) = rodar(
+        r#"
+        funcao soma(n) {
+            se n == 0 { retorne 0 }
+            retorne n + soma(n - 1)
+        }
+        escreva(soma(10000))
+        funcao infinita(n) { retorne infinita(n + 1) }
+        tente { infinita(0) } capture (erro) { escreva(erro.codigo) }
+        escreva(soma(10000))
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(out, "50005000\nK232\n50005000\n");
+}
+
+#[test]
+fn recursao_indireta_por_para_texto_e_igual_da_k232() {
+    let (out, err, ok) = rodar(
+        r#"
+        classe A {
+            metodo paraTexto() { retorne paraTexto(isto) }
+            metodo igual(o) { retorne isto == o }
+        }
+        classe B { metodo paraTexto() { retorne [novo B()] } }
+        tente { escreva(novo A()) } capture (erro) { escreva(erro.codigo) }
+        tente { escreva(novo A() == novo A()) } capture (erro) { escreva(erro.codigo) }
+        tente { escreva(novo B()) } capture (erro) { escreva(erro.codigo) }
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(out, "K232\nK232\nK232\n");
+}
+
+#[test]
+fn aninhamento_exagerado_no_codigo_da_k024() {
+    let n = 100_000;
+    let casos = [
+        format!("var x = {}1{}", "(".repeat(n), ")".repeat(n)),
+        format!("var x = {}{}", "[".repeat(n), "]".repeat(n)),
+        format!("var x = 1{}", " + 1".repeat(n)),
+        format!("var x = {}1", "- ".repeat(n)),
+        format!("var x = a{}", ".b".repeat(n)),
+        format!("{}{}", "se verdadeiro {".repeat(n), "}".repeat(n)),
+        format!("se falso {{}}{}", " senaose falso {}".repeat(n)),
+        format!("var x = $\"{}\"", "{1}".repeat(n)),
+    ];
+    for fonte in &casos {
+        let (_, err, ok) = rodar(fonte);
+        assert!(!ok);
+        assert!(
+            err.contains("K024"),
+            "stderr: {}",
+            &err[..err.len().min(500)]
+        );
+    }
+}
+
+#[test]
+fn aninhamento_moderado_continua_valendo() {
+    let fonte = format!(
+        "escreva({}1{})\nescreva(0{})",
+        "(".repeat(1000),
+        ")".repeat(1000),
+        " + 1".repeat(4000)
+    );
+    let (out, err, ok) = rodar(&fonte);
+    assert!(ok, "stderr: {err}");
+    assert_eq!(out, "1\n4000\n");
+}
+
+#[test]
+fn estruturas_ciclicas_nao_derrubam_o_processo() {
+    let (out, err, ok) = rodar(
+        r#"
+        var a = [1]
+        a.adicione(a)
+        var d = {"n": 1}
+        d["eu"] = d
+        escreva(a)
+        escreva(paraTexto(a))
+        escreva($"v={d}")
+        escreva([a].junte(","))
+        var b = [1]
+        b.adicione(b)
+        escreva(a == b, a != b, a == [1, 2])
+        var c = {"n": 1}
+        c["eu"] = c
+        escreva(d == c)
+        registro No(prox)
+        var r = No(nulo)
+        r.prox = r
+        var s = No(nulo)
+        s.prox = s
+        escreva(r)
+        escreva(r == s)
+        var x = [0]
+        escreva([x, x])
+        tente { paraJSON(a) } capture (erro) { escreva(erro.mensagem) }
+        tente { paraJSON(d) } capture (erro) { escreva(erro.codigo) }
+        escreva(paraJSON([x, x]))
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(
+        out,
+        "[1, [...]]\n[1, [...]]\nv={\"eu\": {...}, \"n\": 1}\n[1, [...]]\n\
+         verdadeiro falso falso\nverdadeiro\nNo(<objeto No>)\nverdadeiro\n[[0], [0]]\n\
+         'paraJSON': a estrutura contém a si mesma e não pode virar JSON\nK203\n[[0],[0]]\n"
+    );
+}
+
+#[test]
+fn entradas_extremas_dao_erro_em_vez_de_panic() {
+    let (out, err, ok) = rodar(
+        r#"
+        var menor = -9223372036854775807 - 1
+        escreva(menor % -1, menor / -1)
+        tente { "ab".repita(9223372036854775807) } capture (erro) { escreva(erro.codigo) }
+        tente { "a".repita(100000000000) } capture (erro) { escreva(erro.codigo) }
+        escreva("".repita(9223372036854775807) == "")
+        tente { intervalo(0, 9223372036854775807) } capture (erro) { escreva(erro.codigo) }
+        tente { intervalo(menor, 9223372036854775807) } capture (erro) { escreva(erro.codigo) }
+        escreva(intervalo(5, menor), intervalo(2, 5))
+        tente { formateDecimal(1.5, 100000) } capture (erro) { escreva(erro.codigo) }
+        escreva(formateDecimal(1.5, 3))
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(
+        out,
+        "0 9223372036854776000\nK203\nK203\nverdadeiro\nK203\nK203\n[] [2, 3, 4]\nK203\n1.500\n"
+    );
+}
+
+#[test]
+fn pipe_fechado_encerra_em_silencio() {
+    let caminho = std::env::temp_dir().join("kaju_pipe_fechado.kaju");
+    std::fs::write(&caminho, "para i de 1 ate 100000 { escreva(i) }").unwrap();
+    let mut filho = Command::new(env!("CARGO_BIN_EXE_kaju"))
+        .arg(&caminho)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(filho.stdout.take());
+    let saida = filho.wait_with_output().unwrap();
+    let _ = std::fs::remove_file(&caminho);
+    let err = String::from_utf8_lossy(&saida.stderr);
+    assert!(saida.status.success(), "stderr: {err}");
+    assert!(err.is_empty(), "stderr: {err}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn disco_cheio_na_saida_da_mensagem_curta() {
+    for (i, fonte) in ["escreva(1)", "escrevaSemQuebra(1)"].iter().enumerate() {
+        let caminho = std::env::temp_dir().join(format!("kaju_disco_cheio_{i}.kaju"));
+        std::fs::write(&caminho, fonte).unwrap();
+        let cheio = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .unwrap();
+        let saida = Command::new(env!("CARGO_BIN_EXE_kaju"))
+            .arg(&caminho)
+            .stdout(cheio)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_file(&caminho);
+        let err = String::from_utf8_lossy(&saida.stderr);
+        assert_eq!(saida.status.code(), Some(1), "stderr: {err}");
+        assert!(
+            err.starts_with("kaju: não consegui escrever"),
+            "stderr: {err}"
+        );
+        assert_eq!(err.lines().count(), 1, "stderr: {err}");
+    }
+}
+
+#[test]
+fn inteiros_extremos_dao_resultado_exato() {
+    let (out, err, ok) = rodar(
+        r#"
+        var max = 9223372036854775807
+        var menor = -max - 1
+        escreva([max, 1].soma(), [max, max, -max].soma())
+        escreva([max + 1, 1].soma())
+        escreva(absoluto(menor), absoluto(-max - 2), absoluto(-3))
+        escreva(potencia(2, 100), potencia(3, 4), potencia(2, -1), potencia(-1, max + 1))
+        tente { potencia(2, max) } capture (erro) { escreva(erro.codigo) }
+        escreva(piso(max), teto(max + 1), arredonde(100000000000000000000.0), piso(-2.5))
+        tente { piso(potencia(10.0, 400)) } capture (erro) { escreva(erro.codigo) }
+        tente { teto(potencia(-8, 0.5)) } capture (erro) { escreva(erro.codigo) }
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(
+        out,
+        "9223372036854775808 9223372036854775807\n9223372036854775809\n\
+         9223372036854775808 9223372036854775809 3\n\
+         1267650600228229401496703205376 81 0.5 1\nK203\n\
+         9223372036854775807 9223372036854775808 100000000000000000000 -3\nK203\nK203\n"
+    );
+}
+
+#[test]
+fn inteiros_acima_de_2_elevado_a_53_comparam_e_contam_certo() {
+    let (out, err, ok) = rodar(
+        r#"
+        var a = 9007199254740993
+        var b = 9007199254740992
+        var f = 9007199254740992.0
+        escreva(a > b, a == f, a > f, f < a, b == f, 2 < 2.5, -3 > -2.5)
+        var l = [a, b]
+        l.ordene()
+        escreva(l)
+        l = [a, b]
+        l.ordenePor(funcao(x) { retorne x })
+        escreva(l, maximo(b, a), minimo(a, b))
+        para i de b ate b + 2 { escreva(i) }
+        para i de 9223372036854775806 ate 9223372036854775807 { escreva(i) }
+        para i de 9223372036854775808 ate 9223372036854775806 passo -1 { escreva(i) }
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(
+        out,
+        "verdadeiro falso verdadeiro verdadeiro verdadeiro verdadeiro falso\n\
+         [9007199254740992, 9007199254740993]\n\
+         [9007199254740992, 9007199254740993] 9007199254740993 9007199254740992\n\
+         9007199254740992\n9007199254740993\n9007199254740994\n\
+         9223372036854775806\n9223372036854775807\n\
+         9223372036854775808\n9223372036854775807\n9223372036854775806\n"
+    );
+}

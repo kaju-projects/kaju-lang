@@ -5,6 +5,51 @@ Todas as mudanças notáveis neste projeto são documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- Pasta `logo/` com a marca nova em todas as versões, fundos e tamanhos.
+- Modelos de issue e de pull request, política de segurança e Dependabot.
+- As publicações passam a sair com notas tiradas deste arquivo, somas SHA-256,
+  atestado de origem e a extensão do VS Code pronta para instalar.
+
+### Alterado
+
+- Extensão de VS Code 1.1.1: ícone novo, próprio para tema claro e escuro, e
+  realce de todas as palavras da linguagem, inclusive dentro de `$"...{expr}..."`.
+- `potencia` com inteiros e `soma` de inteiros grandes dão o inteiro exato, onde
+  antes podiam dar decimal.
+- `repita`, `intervalo`, `potencia` e `formateDecimal` têm um tamanho máximo de
+  resultado, com erro claro acima dele.
+- Binário de publicação menor.
+
+### Corrigido
+
+- Atribuir a uma variável não declarada dá o erro K001, com sugestão de nome, em
+  vez de derrubar o interpretador.
+- Recursão sem fim (inclusive por `paraTexto` e `igual`) gera o erro K232,
+  capturável com `tente`, em vez de estourar a pilha. O limite passou de cerca de
+  950 para 20.000 chamadas.
+- Código aninhado fundo demais gera o erro K024.
+- Listas, dicionários e registros que contêm a si mesmos podem ser escritos e
+  comparados; `paraJSON` os recusa com erro claro.
+- Resto do menor inteiro por -1, `repita`, `intervalo` e `formateDecimal` com
+  valores extremos não causam mais queda nem falta de memória.
+- Pipe fechado encerra em silêncio; falha de escrita na saída mostra uma mensagem
+  curta.
+- `absoluto`, `piso`, `teto` e `arredonde` dão resultados exatos com inteiros
+  grandes, e os arredondamentos recusam NaN e infinito.
+- Comparação, ordenação, `minimo`, `maximo` e o laço `para` funcionam com inteiros
+  acima de 2^53.
+- Os instaladores da extensão não apagam mais outras extensões cujo nome começa
+  com `kaju-` e aceitam espaço no caminho da pasta pessoal.
+- Dependências com alerta de segurança atualizadas.
+
+### Documentação
+
+- Exemplos e mensagens de erro da Especificação e do Livro conferidos com o
+  interpretador, e endereços do repositório atualizados.
 ## [1.1.0] - 2026-07-03
 
 ### Documentação

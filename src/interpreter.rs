@@ -1,7 +1,8 @@
 //! Interpretador tree-walking: percorre a AST e executa o programa.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::iter::successors;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -12,9 +13,14 @@ use crate::erros::{Diagnostico, sugerir_nome};
 use crate::lexer::Lexer;
 use crate::metodos;
 use crate::parser::Parser;
+use crate::pilha;
+use crate::saida;
 use crate::token::Span;
 use crate::valor::{ClasseKaju, FuncaoKaju, Objeto, Valor, inteiro_de_big};
 use num_bigint::BigInt;
+
+/// Máximo de chamadas de função aninhadas (recursão).
+const LIMITE_CHAMADAS: usize = 20_000;
 
 /// Sinal de controle de fluxo propagado ao executar comandos.
 enum Fluxo {
@@ -22,6 +28,25 @@ enum Fluxo {
     Retorna(Valor),
     Pare,
     Continue,
+}
+
+/// Valores de um `para` que não cabe no contador `i64` (que fica no próprio
+/// laço). Inteiros grandes contam exato; o resto conta em `f64`.
+fn valores_do_para(de: &Valor, ate: &Valor, passo: &Valor) -> Box<dyn Iterator<Item = Valor>> {
+    if let (Some(de), Some(ate), Some(passo)) = (de.como_big(), ate.como_big(), passo.como_big()) {
+        let sobe = passo > BigInt::from(0);
+        return Box::new(
+            successors(Some(de), move |i| Some(i + &passo))
+                .take_while(move |i| if sobe { *i <= ate } else { *i >= ate })
+                .map(inteiro_de_big),
+        );
+    }
+    let [de, ate, passo] = [de, ate, passo].map(|v| v.como_f64().unwrap());
+    Box::new(
+        successors(Some(de), move |x| Some(x + passo))
+            .take_while(move |x| if passo > 0.0 { *x <= ate } else { *x >= ate })
+            .map(Valor::Decimal),
+    )
 }
 
 /// Resultado de um único teste rodado por `kaju teste`.
@@ -41,6 +66,8 @@ pub struct Interpretador {
     base_dir: PathBuf,
     /// Cache de módulos já carregados (por caminho canônico).
     modulos: HashMap<PathBuf, Rc<RefCell<Ambiente>>>,
+    /// Quantas chamadas de função estão em andamento.
+    profundidade: usize,
 }
 
 impl Interpretador {
@@ -82,6 +109,7 @@ impl Interpretador {
             classe_modulo,
             base_dir,
             modulos: HashMap::new(),
+            profundidade: 0,
         }
     }
 
@@ -471,18 +499,8 @@ impl Interpretador {
                     Some(e) => Some(self.numero(e, amb, "o passo do laço 'para'")?),
                     None => None,
                 };
-                // A variável do laço é inteira quando todos os limites e o passo são inteiros.
-                let inteiros = matches!(de_v, Valor::Inteiro(_))
-                    && matches!(ate_v, Valor::Inteiro(_))
-                    && passo_v
-                        .as_ref()
-                        .is_none_or(|p| matches!(p, Valor::Inteiro(_)));
-                let inicio = de_v.como_f64().unwrap();
-                let fim = ate_v.como_f64().unwrap();
-                let incremento = passo_v
-                    .as_ref()
-                    .map(|p| p.como_f64().unwrap())
-                    .unwrap_or(1.0);
+                let passo_v = passo_v.unwrap_or(Valor::Inteiro(1));
+                let incremento = passo_v.como_f64().unwrap();
                 if incremento == 0.0 {
                     return Err(Diagnostico::novo(
                         "K205",
@@ -491,23 +509,35 @@ impl Interpretador {
                     )
                     .com_rotulo("um passo zero nunca termina o laço"));
                 }
-                let mut passo_atual = inicio;
-                while (incremento > 0.0 && passo_atual <= fim)
-                    || (incremento < 0.0 && passo_atual >= fim)
-                {
-                    let valor = if inteiros {
-                        Valor::Inteiro(passo_atual as i64)
-                    } else {
-                        Valor::Decimal(passo_atual)
-                    };
+                let volta = |eu: &mut Self, valor: Valor| {
                     let filho = Ambiente::com_pai(amb.clone());
                     filho.borrow_mut().definir(variavel.clone(), valor, false);
-                    match self.executar_bloco(corpo, &filho)? {
-                        Fluxo::Segue | Fluxo::Continue => {}
-                        Fluxo::Pare => break,
-                        Fluxo::Retorna(v) => return Ok(Fluxo::Retorna(v)),
+                    eu.executar_bloco(corpo, &filho)
+                };
+                // inteiros não passam por f64, que para de avançar acima de 2^53
+                if let (Valor::Inteiro(de), Valor::Inteiro(ate), Valor::Inteiro(passo)) =
+                    (&de_v, &ate_v, &passo_v)
+                {
+                    let (mut i, ate, passo) = (*de, *ate, *passo);
+                    while if passo > 0 { i <= ate } else { i >= ate } {
+                        match volta(self, Valor::Inteiro(i))? {
+                            Fluxo::Segue | Fluxo::Continue => {}
+                            Fluxo::Pare => break,
+                            Fluxo::Retorna(v) => return Ok(Fluxo::Retorna(v)),
+                        }
+                        let Some(prox) = i.checked_add(passo) else {
+                            break;
+                        };
+                        i = prox;
                     }
-                    passo_atual += incremento;
+                } else {
+                    for valor in valores_do_para(&de_v, &ate_v, &passo_v) {
+                        match volta(self, valor)? {
+                            Fluxo::Segue | Fluxo::Continue => {}
+                            Fluxo::Pare => break,
+                            Fluxo::Retorna(v) => return Ok(Fluxo::Retorna(v)),
+                        }
+                    }
                 }
                 Ok(Fluxo::Segue)
             }
@@ -934,7 +964,9 @@ impl Interpretador {
             }
             Expr::Atribuicao { nome, valor, span } => {
                 let v = self.avaliar(valor, amb)?;
-                match amb.borrow_mut().atribuir(nome, v.clone()) {
+                // o empréstimo mutável precisa acabar antes de montar o erro
+                let resultado = amb.borrow_mut().atribuir(nome, v.clone());
+                match resultado {
                     ResultadoAtrib::Ok => Ok(v),
                     ResultadoAtrib::Constante => Err(Diagnostico::novo(
                         "K009",
@@ -944,10 +976,13 @@ impl Interpretador {
                     .com_rotulo("esta é uma constante")
                     .com_ajuda("declare com 'var' em vez de 'constante' se precisar alterá-la")),
                     ResultadoAtrib::NaoExiste => {
-                        Err(self.erro_var_indefinida(nome, span, amb).com_ajuda(format!(
-                            "para criar uma variável nova, use 'var {} = ...'",
-                            nome
-                        )))
+                        let diag = self.erro_var_indefinida(nome, span, amb);
+                        let criar = format!("para criar uma variável nova, use 'var {nome} = ...'");
+                        let ajuda = match &diag.ajuda {
+                            Some(sugestao) => format!("{sugestao} Ou, {criar}"),
+                            None => criar,
+                        };
+                        Err(diag.com_ajuda(ajuda))
                     }
                 }
             }
@@ -1343,8 +1378,39 @@ impl Interpretador {
         }
     }
 
+    /// Falha com K232 se mais um nível de recursão não couber.
+    fn checar_recursao(&self, span: &Span) -> Result<(), Diagnostico> {
+        if self.profundidade < LIMITE_CHAMADAS && !pilha::quase_cheia() {
+            return Ok(());
+        }
+        Err(Diagnostico::novo(
+            "K232",
+            format!(
+                "limite de recursão excedido ({} chamadas aninhadas)",
+                self.profundidade
+            ),
+            span.clone(),
+        )
+        .com_rotulo("a recursão parou aqui")
+        .com_ajuda("confira se a recursão tem um caso base, ou troque-a por um laço"))
+    }
+
     /// Invoca uma função kaju, com argumentos posicionais e/ou nomeados.
     fn invocar_funcao(
+        &mut self,
+        f: Rc<FuncaoKaju>,
+        args: Vec<Valor>,
+        nomeados: &[(String, Valor)],
+        span: &Span,
+    ) -> Result<Valor, Diagnostico> {
+        self.checar_recursao(span)?;
+        self.profundidade += 1;
+        let resultado = self.rodar_funcao(f, args, nomeados, span);
+        self.profundidade -= 1;
+        resultado
+    }
+
+    fn rodar_funcao(
         &mut self,
         f: Rc<FuncaoKaju>,
         args: Vec<Valor>,
@@ -1366,17 +1432,16 @@ impl Interpretador {
             // Embutidas que produzem/consomem texto passam pelo 'exibir', para
             // respeitarem o método paraTexto() dos objetos.
             Valor::Nativa(n) if n.nome == "escreva" || n.nome == "escrevaSemQuebra" => {
-                use std::io::Write;
                 let mut partes = Vec::with_capacity(args.len());
                 for a in &args {
                     partes.push(self.exibir(a, span)?);
                 }
                 let linha = partes.join(" ");
                 if n.nome == "escreva" {
-                    println!("{}", linha);
+                    saida::linha(&linha);
                 } else {
-                    print!("{}", linha);
-                    let _ = std::io::stdout().flush();
+                    saida::escrever(&linha);
+                    saida::descarregar();
                 }
                 Ok(Valor::Nulo)
             }
@@ -1526,10 +1591,8 @@ impl Interpretador {
         use std::cmp::Ordering;
         match (a, b) {
             (Valor::Texto(x), Valor::Texto(y)) => x.cmp(y),
-            _ => match (a.como_f64(), b.como_f64()) {
-                (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
-                _ => Ordering::Equal,
-            },
+            _ if a.como_f64().is_some() && b.como_f64().is_some() => a.ordem_numerica(b),
+            _ => Ordering::Equal,
         }
     }
 
@@ -2017,6 +2080,22 @@ impl Interpretador {
         nomeados: &[(String, Valor)],
         span: &Span,
     ) -> Result<Valor, Diagnostico> {
+        self.checar_recursao(span)?;
+        self.profundidade += 1;
+        let resultado = self.rodar_metodo(metodo, isto, classe, args, nomeados, span);
+        self.profundidade -= 1;
+        resultado
+    }
+
+    fn rodar_metodo(
+        &mut self,
+        metodo: Rc<FuncaoKaju>,
+        isto: Valor,
+        classe: Rc<ClasseKaju>,
+        args: Vec<Valor>,
+        nomeados: &[(String, Valor)],
+        span: &Span,
+    ) -> Result<Valor, Diagnostico> {
         let nome = metodo
             .nome
             .clone()
@@ -2080,6 +2159,48 @@ impl Interpretador {
     /// formatadas recursivamente, então uma lista de objetos também respeita o
     /// `paraTexto` de cada item.
     fn exibir(&mut self, v: &Valor, span: &Span) -> Result<String, Diagnostico> {
+        self.exibir_em(v, span, &mut HashSet::new())
+    }
+
+    /// `abertos` guarda as coleções e objetos que estão sendo escritos, para
+    /// parar nos ciclos em vez de recursar para sempre.
+    fn exibir_em(
+        &mut self,
+        v: &Valor,
+        span: &Span,
+        abertos: &mut HashSet<usize>,
+    ) -> Result<String, Diagnostico> {
+        if pilha::quase_cheia() {
+            return Err(Diagnostico::novo(
+                "K232",
+                "limite de recursão excedido ao converter um valor em texto",
+                span.clone(),
+            )
+            .com_rotulo("estrutura aninhada fundo demais"));
+        }
+        let id = v.endereco();
+        if let Some(id) = id {
+            if !abertos.insert(id) {
+                return Ok(match v {
+                    Valor::Lista(_) => "[...]".to_string(),
+                    Valor::Dicionario(_) => "{...}".to_string(),
+                    _ => v.para_texto(),
+                });
+            }
+        }
+        let texto = self.formatar(v, span, abertos);
+        if let Some(id) = id {
+            abertos.remove(&id);
+        }
+        texto
+    }
+
+    fn formatar(
+        &mut self,
+        v: &Valor,
+        span: &Span,
+        abertos: &mut HashSet<usize>,
+    ) -> Result<String, Diagnostico> {
         match v {
             Valor::Objeto(o) => {
                 let metodo = o.borrow().classe.buscar_metodo("paraTexto");
@@ -2089,7 +2210,7 @@ impl Interpretador {
                         // Evita recursão infinita se paraTexto devolver o próprio objeto.
                         return Ok(match r {
                             Valor::Objeto(_) => r.para_texto(),
-                            outro => self.exibir(&outro, span)?,
+                            outro => self.exibir_em(&outro, span, abertos)?,
                         });
                     }
                 }
@@ -2111,7 +2232,7 @@ impl Interpretador {
                     let mut partes = Vec::with_capacity(campos.len());
                     for c in &campos {
                         let val = o.borrow().campos.get(c).cloned().unwrap_or(Valor::Nulo);
-                        partes.push(self.exibir(&val, span)?);
+                        partes.push(self.exibir_em(&val, span, abertos)?);
                     }
                     return Ok(format!("{}({})", nome, partes.join(", ")));
                 }
@@ -2121,7 +2242,7 @@ impl Interpretador {
                 let itens = l.borrow().clone();
                 let mut partes = Vec::with_capacity(itens.len());
                 for item in &itens {
-                    partes.push(self.exibir(item, span)?);
+                    partes.push(self.exibir_em(item, span, abertos)?);
                 }
                 Ok(format!("[{}]", partes.join(", ")))
             }
@@ -2131,7 +2252,8 @@ impl Interpretador {
                 chaves.sort();
                 let mut partes = Vec::with_capacity(chaves.len());
                 for c in chaves {
-                    partes.push(format!("\"{}\": {}", c, self.exibir(&mapa[c], span)?));
+                    let texto = self.exibir_em(&mapa[c], span, abertos)?;
+                    partes.push(format!("\"{c}\": {texto}"));
                 }
                 Ok(format!("{{{}}}", partes.join(", ")))
             }
@@ -2338,7 +2460,8 @@ impl Interpretador {
                 if *y == 0 {
                     return Err(zero(span));
                 }
-                Ok(Valor::Inteiro(x % y))
+                // o menor i64 % -1 estoura na divisão de máquina; o resto é 0
+                Ok(Valor::Inteiro(x.wrapping_rem(*y)))
             }
             _ if a.como_big().is_some() && b.como_big().is_some() => {
                 let (x, y) = (a.como_big().unwrap(), b.como_big().unwrap());
@@ -2370,19 +2493,11 @@ impl Interpretador {
         let ordem = match (a, b) {
             // texto compara em ordem alfabética (lexicográfica)
             (Valor::Texto(x), Valor::Texto(y)) => x.cmp(y),
-            // dois inteiros (com algum grande): comparação exata via BigInt
-            _ if matches!(a, Valor::Inteiro(_) | Valor::GrandeInteiro(_))
-                && matches!(b, Valor::Inteiro(_) | Valor::GrandeInteiro(_)) =>
-            {
-                a.como_big().unwrap().cmp(&b.como_big().unwrap())
-            }
-            _ => match (a.como_f64(), b.como_f64()) {
-                (Some(x), Some(y)) => match x.partial_cmp(&y) {
-                    Some(o) => o,
-                    None => return Ok(Valor::Logico(false)),
-                },
-                _ => return Err(self.erro_tipos(simbolo, a, b, span)),
+            _ if a.como_f64().is_some() && b.como_f64().is_some() => match a.comparar_numeros(b) {
+                Some(o) => o,
+                None => return Ok(Valor::Logico(false)),
             },
+            _ => return Err(self.erro_tipos(simbolo, a, b, span)),
         };
         Ok(Valor::Logico(f(ordem)))
     }

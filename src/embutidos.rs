@@ -1,11 +1,16 @@
 //! Funções embutidas (biblioteca padrão global) — ver a especificação.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ambiente::Ambiente;
-use crate::valor::{Nativa, Valor};
+use crate::pilha;
+use crate::saida;
+use crate::valor::{Nativa, Valor, inteiro_de_big};
+use num_bigint::BigInt;
+use num_traits::FromPrimitive;
 
 /// Registra todas as funções embutidas no ambiente global.
 pub fn registrar(amb: &Rc<RefCell<Ambiente>>) {
@@ -79,7 +84,7 @@ fn afirme(args: Vec<Valor>) -> Result<Valor, String> {
 
 fn escreva(args: Vec<Valor>) -> Result<Valor, String> {
     let partes: Vec<String> = args.iter().map(|v| v.para_texto()).collect();
-    println!("{}", partes.join(" "));
+    saida::linha(&partes.join(" "));
     Ok(Valor::Nulo)
 }
 
@@ -143,10 +148,9 @@ fn para_numero(args: Vec<Valor>) -> Result<Valor, String> {
 }
 
 fn escreva_sem_quebra(args: Vec<Valor>) -> Result<Valor, String> {
-    use std::io::Write;
     let partes: Vec<String> = args.iter().map(|v| v.para_texto()).collect();
-    print!("{}", partes.join(" "));
-    let _ = std::io::stdout().flush();
+    saida::escrever(&partes.join(" "));
+    saida::descarregar();
     Ok(Valor::Nulo)
 }
 
@@ -179,9 +183,8 @@ fn pergunte(args: Vec<Valor>) -> Result<Valor, String> {
         ));
     }
     if let Some(p) = args.first() {
-        use std::io::Write;
-        print!("{}", p.para_texto());
-        let _ = std::io::stdout().flush();
+        saida::escrever(&p.para_texto());
+        saida::descarregar();
     }
     Ok(Valor::Texto(ler_linha()?))
 }
@@ -248,7 +251,9 @@ fn raiz(args: Vec<Valor>) -> Result<Valor, String> {
 fn absoluto(args: Vec<Valor>) -> Result<Valor, String> {
     // Preserva o tipo: inteiro -> inteiro, decimal -> decimal.
     match um_argumento("absoluto", &args)? {
-        Valor::Inteiro(i) => Ok(Valor::Inteiro(i.abs())),
+        // o módulo do menor i64 não cabe em i64: vira inteiro grande
+        Valor::Inteiro(i) => Ok(inteiro_de_big(BigInt::from(i.unsigned_abs()))),
+        Valor::GrandeInteiro(n) => Ok(inteiro_de_big(BigInt::from(n.magnitude().clone()))),
         Valor::Decimal(f) => Ok(Valor::Decimal(f.abs())),
         outro => Err(format!(
             "'absoluto' espera um 'numero', mas recebeu um '{}'",
@@ -259,15 +264,29 @@ fn absoluto(args: Vec<Valor>) -> Result<Valor, String> {
 
 // piso/teto/arredonde produzem números inteiros por definição.
 fn piso(args: Vec<Valor>) -> Result<Valor, String> {
-    Ok(Valor::Inteiro(um_numero("piso", &args)?.floor() as i64))
+    para_inteiro_exato("piso", &args, f64::floor)
 }
 
 fn teto(args: Vec<Valor>) -> Result<Valor, String> {
-    Ok(Valor::Inteiro(um_numero("teto", &args)?.ceil() as i64))
+    para_inteiro_exato("teto", &args, f64::ceil)
 }
 
 fn arredonde(args: Vec<Valor>) -> Result<Valor, String> {
-    Ok(Valor::Inteiro(um_numero("arredonde", &args)?.round() as i64))
+    para_inteiro_exato("arredonde", &args, f64::round)
+}
+
+/// Inteiros passam direto; decimais são arredondados sem limite de tamanho.
+fn para_inteiro_exato(
+    nome: &str,
+    args: &[Valor],
+    arredondar: fn(f64) -> f64,
+) -> Result<Valor, String> {
+    match um_argumento(nome, args)? {
+        v @ (Valor::Inteiro(_) | Valor::GrandeInteiro(_)) => Ok(v.clone()),
+        outro => BigInt::from_f64(arredondar(como_numero(nome, outro)?))
+            .map(inteiro_de_big)
+            .ok_or_else(|| format!("'{nome}' não aceita NaN nem infinito")),
+    }
 }
 
 fn potencia(args: Vec<Valor>) -> Result<Valor, String> {
@@ -277,19 +296,36 @@ fn potencia(args: Vec<Valor>) -> Result<Valor, String> {
             args.len()
         ));
     }
-    // inteiro^inteiro(>=0) -> inteiro (decimal em caso de estouro); senão decimal.
-    if let (Valor::Inteiro(base), Valor::Inteiro(exp)) = (&args[0], &args[1]) {
-        if *exp >= 0 {
-            if let Ok(e) = u32::try_from(*exp) {
-                if let Some(r) = base.checked_pow(e) {
-                    return Ok(Valor::Inteiro(r));
-                }
-            }
+    // inteiro^inteiro(>=0) -> inteiro exato; senão decimal.
+    if let (Some(base), Some(exp)) = (args[0].como_big(), args[1].como_big()) {
+        if exp >= BigInt::from(0) {
+            return potencia_inteira(base, exp);
         }
     }
     let base = como_numero("potencia", &args[0])?;
     let exp = como_numero("potencia", &args[1])?;
     Ok(Valor::Decimal(base.powf(exp)))
+}
+
+/// Tamanho máximo aproximado do resultado (cerca de 300 mil dígitos).
+const LIMITE_BITS_POTENCIA: u64 = 1_000_000;
+
+fn potencia_inteira(base: BigInt, exp: BigInt) -> Result<Valor, String> {
+    // 0, 1 e -1 não crescem, então aceitam qualquer expoente
+    if base.bits() <= 1 {
+        let par = !exp.bit(0);
+        let r = if exp == BigInt::from(0) || (par && base < BigInt::from(0)) {
+            BigInt::from(1)
+        } else {
+            base
+        };
+        return Ok(inteiro_de_big(r));
+    }
+    u32::try_from(&exp)
+        .ok()
+        .filter(|&e| base.bits().saturating_mul(u64::from(e)) <= LIMITE_BITS_POTENCIA)
+        .map(|e| inteiro_de_big(base.pow(e)))
+        .ok_or_else(|| format!("'potencia' geraria um número grande demais (expoente {exp})"))
 }
 
 fn aleatorio(args: Vec<Valor>) -> Result<Valor, String> {
@@ -302,6 +338,9 @@ fn aleatorio(args: Vec<Valor>) -> Result<Valor, String> {
     Ok(Valor::Decimal(proximo_aleatorio()))
 }
 
+/// Maior quantidade de itens que `intervalo` aceita criar.
+const LIMITE_INTERVALO: i128 = 50_000_000;
+
 /// intervalo(inicio, fim) -> lista de inteiros [inicio, fim).
 fn intervalo(args: Vec<Valor>) -> Result<Valor, String> {
     if args.len() != 2 {
@@ -312,7 +351,17 @@ fn intervalo(args: Vec<Valor>) -> Result<Valor, String> {
     }
     let inicio = como_inteiro("intervalo", &args[0])?;
     let fim = como_inteiro("intervalo", &args[1])?;
-    let itens: Vec<Valor> = (inicio..fim).map(Valor::Inteiro).collect();
+    let grande_demais =
+        || format!("'intervalo' de {inicio} até {fim} geraria uma lista grande demais; use 'para'");
+    let quantos = (i128::from(fim) - i128::from(inicio)).max(0);
+    if quantos > LIMITE_INTERVALO {
+        return Err(grande_demais());
+    }
+    let mut itens: Vec<Valor> = Vec::new();
+    itens
+        .try_reserve_exact(quantos as usize)
+        .map_err(|_| grande_demais())?;
+    itens.extend((inicio..fim).map(Valor::Inteiro));
     Ok(Valor::Lista(Rc::new(RefCell::new(itens))))
 }
 
@@ -393,13 +442,21 @@ fn civil_de_dias(dias: i64) -> (i64, i64, i64) {
 // ---- JSON ----
 
 fn para_json(args: Vec<Valor>) -> Result<Valor, String> {
-    let v = valor_para_json(um_argumento("paraJSON", &args)?)?;
+    let v = valor_para_json(um_argumento("paraJSON", &args)?, &mut HashSet::new())?;
     Ok(Valor::Texto(v.to_string()))
 }
 
-fn valor_para_json(v: &Valor) -> Result<serde_json::Value, String> {
+/// `abertos` guarda as coleções em conversão, para recusar ciclos.
+fn valor_para_json(v: &Valor, abertos: &mut HashSet<usize>) -> Result<serde_json::Value, String> {
     use serde_json::Value;
-    Ok(match v {
+    if pilha::quase_cheia() {
+        return Err("'paraJSON': estrutura aninhada fundo demais".into());
+    }
+    let id = v.endereco();
+    if id.is_some_and(|id| !abertos.insert(id)) {
+        return Err("'paraJSON': a estrutura contém a si mesma e não pode virar JSON".into());
+    }
+    let json = match v {
         Valor::Inteiro(i) => Value::from(*i),
         // Inteiro grande não cabe num número JSON exato; serializa como f64 (aprox.).
         Valor::GrandeInteiro(n) => {
@@ -421,14 +478,14 @@ fn valor_para_json(v: &Valor) -> Result<serde_json::Value, String> {
         Valor::Lista(l) => {
             let mut arr = Vec::new();
             for it in l.borrow().iter() {
-                arr.push(valor_para_json(it)?);
+                arr.push(valor_para_json(it, abertos)?);
             }
             Value::Array(arr)
         }
         Valor::Dicionario(d) => {
             let mut mapa = serde_json::Map::new();
             for (k, val) in d.borrow().iter() {
-                mapa.insert(k.clone(), valor_para_json(val)?);
+                mapa.insert(k.clone(), valor_para_json(val, abertos)?);
             }
             Value::Object(mapa)
         }
@@ -438,7 +495,11 @@ fn valor_para_json(v: &Valor) -> Result<serde_json::Value, String> {
                 outro.tipo_nome()
             ));
         }
-    })
+    };
+    if let Some(id) = id {
+        abertos.remove(&id);
+    }
+    Ok(json)
 }
 
 fn de_json(args: Vec<Valor>) -> Result<Valor, String> {
@@ -492,6 +553,13 @@ fn formate_decimal(args: Vec<Valor>) -> Result<Valor, String> {
     if casas < 0 {
         return Err("'formateDecimal' não aceita número de casas negativo".into());
     }
+    // o formatador do Rust não vai além disso
+    if casas > i64::from(u16::MAX) {
+        return Err(format!(
+            "'formateDecimal' aceita no máximo {} casas, mas recebeu {casas}",
+            u16::MAX
+        ));
+    }
     Ok(Valor::Texto(format!("{:.*}", casas as usize, n)))
 }
 
@@ -518,17 +586,16 @@ fn extremo(nome: &str, args: &[Valor], escolher_maior: bool) -> Result<Valor, St
         return Err(format!("'{}' espera pelo menos 2 números", nome));
     }
     let mut melhor = args[0].clone();
-    let mut melhor_f = como_numero(nome, &args[0])?;
+    como_numero(nome, &args[0])?;
+    let procurada = if escolher_maior {
+        Ordering::Greater
+    } else {
+        Ordering::Less
+    };
     for v in &args[1..] {
-        let f = como_numero(nome, v)?;
-        let troca = if escolher_maior {
-            f > melhor_f
-        } else {
-            f < melhor_f
-        };
-        if troca {
+        como_numero(nome, v)?;
+        if v.comparar_numeros(&melhor) == Some(procurada) {
             melhor = v.clone();
-            melhor_f = f;
         }
     }
     Ok(melhor)

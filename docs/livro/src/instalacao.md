@@ -4,10 +4,10 @@ O `kaju` é um **executável nativo autossuficiente**: para *usar* o kaju basta 
 
 ## Binário pronto (sem Rust)
 
-A cada versão, binários pré-compilados ficam na [página de Releases](https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/releases). Num Linux x86_64 (inclusive servidor ou VPS), dá para baixar e instalar direto pela linha de comando:
+A cada versão, binários pré-compilados ficam na [página de Releases](https://github.com/kaju-projects/kaju-lang/releases). Num Linux x86_64 (inclusive servidor ou VPS), dá para baixar e instalar direto pela linha de comando:
 
 ```bash
-curl -L -o kaju.tar.gz https://github.com/KaJu-OpenSource-APIs/KaJu-Lang/releases/latest/download/kaju-linux-x86_64.tar.gz
+curl -L -o kaju.tar.gz https://github.com/kaju-projects/kaju-lang/releases/latest/download/kaju-linux-x86_64.tar.gz
 tar -xzf kaju.tar.gz
 sudo install -m 755 kaju /usr/local/bin/kaju
 kaju --versao
@@ -27,8 +27,8 @@ O binário depende apenas das bibliotecas do sistema (`libc`), então roda em qu
 Precisa do [Rust](https://www.rust-lang.org/pt-BR). Comece clonando o repositório:
 
 ```bash
-git clone https://github.com/KaJu-OpenSource-APIs/KaJu-Lang.git
-cd KaJu-Lang
+git clone https://github.com/kaju-projects/kaju-lang.git
+cd kaju-lang
 ```
 
 No **Linux e macOS**, o script de instalação compila e coloca o `kaju` em `~/.local/bin` (ou em `/usr/local/bin` com `PREFIX=/usr/local ./install.sh`):

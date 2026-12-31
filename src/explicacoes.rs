@@ -340,7 +340,8 @@ Correto:
             "\
 K021 — 'escolha' mal formado
 
-Dentro de 'escolha' só cabem 'caso' (com um ou mais valores) e um 'padrao'.
+Dentro de 'escolha' só cabem 'caso' (com um ou mais padrões e, se quiser, uma
+guarda 'se condicao') e um 'padrao'.
 
 Errado:
     escolha n {
@@ -383,6 +384,24 @@ Errado:
 Correto:
     criar(30, nome: \"Ana\")
     criar(nome: \"Ana\", idade: 30)"
+        }
+
+        "K024" => {
+            "\
+K024: código aninhado fundo demais
+
+O programa tem níveis demais, um dentro do outro (parênteses, listas, blocos,
+'senaose' ou uma cadeia enorme de operadores). O limite é de 5000 níveis. Isso
+costuma acontecer em código gerado automaticamente.
+
+Errado:
+    var total = 1 + 1 + 1 + 1    // ... e assim por milhares de termos
+
+Correto:
+    var total = 0
+    para i de 1 ate 10000 {
+        total += 1
+    }"
         }
 
         "K101" => {
@@ -483,11 +502,11 @@ Veja também: K205."
 K203 — erro numa função embutida
 
 Uma função da biblioteca padrão recebeu algo inesperado (tipo ou quantidade de
-argumentos errada). A mensagem do diagnóstico detalha o que a função esperava.
+argumentos errados). A mensagem do diagnóstico detalha o que a função esperava.
 
 Errado:
     raiz(\"nove\")       // raiz espera um número
-    maiusculas()        // faltou o texto
+    raiz()              // faltou o número
 
 Correto:
     raiz(9)
@@ -914,6 +933,30 @@ Como um erro de runtime, pode ser capturado com 'tente ... capture'.
 Veja também: K230."
         }
 
+        "K232" => {
+            "\
+K232: limite de recursão excedido
+
+Há chamadas demais em andamento ao mesmo tempo. O mais comum é uma função que
+chama a si mesma sem nunca chegar a um caso base. Também acontece quando um
+método 'paraTexto' ou 'igual' acaba chamando a si mesmo.
+
+Errado:
+    funcao contar(n) {
+        retorne contar(n + 1)
+    }
+
+Correto:
+    funcao contar(n) {
+        se n >= 100 {
+            retorne n
+        }
+        retorne contar(n + 1)
+    }
+
+Como um erro de runtime, pode ser capturado com 'tente ... capture'."
+        }
+
         _ => return None,
     };
     Some(texto)
@@ -924,9 +967,10 @@ pub fn codigos_conhecidos() -> &'static [&'static str] {
     &[
         "K001", "K002", "K003", "K004", "K005", "K006", "K007", "K008", "K009", "K010", "K011",
         "K012", "K013", "K014", "K015", "K016", "K017", "K018", "K019", "K020", "K021", "K022",
-        "K023", "K101", "K102", "K103", "K104", "K201", "K202", "K203", "K204", "K205", "K206",
-        "K207", "K208", "K209", "K210", "K211", "K212", "K213", "K214", "K215", "K216", "K217",
-        "K218", "K220", "K221", "K222", "K224", "K225", "K226", "K227", "K230", "K231",
+        "K023", "K024", "K101", "K102", "K103", "K104", "K201", "K202", "K203", "K204", "K205",
+        "K206", "K207", "K208", "K209", "K210", "K211", "K212", "K213", "K214", "K215", "K216",
+        "K217", "K218", "K220", "K221", "K222", "K224", "K225", "K226", "K227", "K230", "K231",
+        "K232",
     ]
 }
 

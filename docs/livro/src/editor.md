@@ -9,17 +9,18 @@ Os arquivos da linguagem usam a extensão `.kaju` (ou a forma curta `.kj`).
 O projeto inclui uma extensão em `editores/vscode-kaju`. Ela oferece:
 
 - **realce de sintaxe** para `.kaju` — palavras-chave em português, funções, classes, textos, números, comentários e operadores;
+- **snippets** para as construções da linguagem (digite o prefixo e pressione Tab);
 - **ícone** para os arquivos `.kaju`;
 - **configuração da linguagem** — comentários `//` e `/* */`, auto-fechamento de `{}`, `[]`, `()` e `""`, e indentação automática dentro de blocos.
 
-A forma mais simples de instalar é copiar a pasta para o diretório de extensões do VS Code e recarregar a janela:
+A forma mais simples de instalar é rodar o script da pasta da extensão (Linux e macOS):
 
 ```bash
-# Linux e macOS
-cp -r editores/vscode-kaju ~/.vscode/extensions/kaju-0.1.0
+cd editores/vscode-kaju
+./instalar.sh
 ```
 
-Depois, dentro do VS Code, abra a paleta de comandos com `Ctrl+Shift+P` e execute **Developer: Reload Window**. A partir daí, qualquer arquivo `.kaju` recebe o realce automaticamente.
+Depois, dentro do VS Code, abra a paleta de comandos com `Ctrl+Shift+P` e execute **Developer: Reload Window**. A partir daí, qualquer arquivo `.kaju` recebe o realce e os snippets. Para remover, rode `./desinstalar.sh`.
 
 ### Modo desenvolvimento
 
@@ -32,7 +33,7 @@ Se você tiver o `vsce` instalado (`npm install -g @vscode/vsce`), pode gerar e 
 ```bash
 cd editores/vscode-kaju
 vsce package
-code --install-extension kaju-0.1.0.vsix
+code --install-extension kaju-1.1.1.vsix
 ```
 
 ### Sobre o ícone no explorador

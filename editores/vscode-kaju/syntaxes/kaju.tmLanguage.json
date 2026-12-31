@@ -4,6 +4,7 @@
   "scopeName": "source.kaju",
   "patterns": [
     { "include": "#comentarios" },
+    { "include": "#textos-interpolados" },
     { "include": "#textos" },
     { "include": "#definicao-funcao" },
     { "include": "#definicao-classe" },
@@ -25,6 +26,28 @@
           "name": "comment.block.kaju",
           "begin": "/\\*",
           "end": "\\*/"
+        }
+      ]
+    },
+    "textos-interpolados": {
+      "name": "string.interpolated.kaju",
+      "begin": "\\$\"",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.kaju" } },
+      "end": "\"",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.kaju" } },
+      "patterns": [
+        {
+          "name": "constant.character.escape.kaju",
+          "match": "\\\\."
+        },
+        {
+          "name": "meta.interpolation.kaju",
+          "begin": "\\{",
+          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.kaju" } },
+          "end": "\\}",
+          "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.kaju" } },
+          "contentName": "source.kaju.embutido",
+          "patterns": [{ "include": "$self" }]
         }
       ]
     },
@@ -64,7 +87,7 @@
       "patterns": [
         {
           "name": "keyword.control.kaju",
-          "match": "\\b(se|senao|enquanto|para|cada|em|de|ate|pare|continue|retorne|tente|capture|finalmente|lance)\\b"
+          "match": "\\b(se|senaose|senao|escolha|caso|padrao|enquanto|para|cada|em|de|ate|passo|pare|continue|retorne|tente|capture|finalmente|lance)\\b"
         },
         {
           "name": "keyword.control.import.kaju",
@@ -72,7 +95,7 @@
         },
         {
           "name": "storage.type.kaju",
-          "match": "\\b(var|constante|funcao|classe|registro|enum|metodo|construtor)\\b"
+          "match": "\\b(var|constante|funcao|classe|registro|enum|metodo|construtor|estatico)\\b"
         },
         {
           "name": "keyword.other.kaju",
@@ -94,7 +117,7 @@
     },
     "embutidos": {
       "name": "support.function.builtin.kaju",
-      "match": "\\b(escreva|leia|tamanho|tipo|classeDe|paraTexto|paraNumero|paraInteiro|raiz|absoluto|potencia|piso|teto|arredonde|aleatorio|minimo|maximo|seno|cosseno|log|leiaArquivo|escrevaArquivo|existeArquivo)\\b"
+      "match": "\\b(absoluto|afirme|agora|aleatorio|arredonde|arredondePara|classeDe|cosseno|deJSON|escreva|escrevaArquivo|escrevaSemQuebra|existeArquivo|formatarData|formateDecimal|intervalo|leia|leiaArquivo|log|maximo|minimo|paraInteiro|paraJSON|paraNumero|paraTexto|pergunte|piso|potencia|raiz|relogio|seno|tamanho|teto|tipo)\\b"
     },
     "numeros": {
       "name": "constant.numeric.kaju",
@@ -108,7 +131,7 @@
     },
     "operadores": {
       "name": "keyword.operator.kaju",
-      "match": "(\\|>|\\?\\?|\\?\\.|==|!=|<=|>=|<|>|=|\\+|-|\\*|/|%)"
+      "match": "(\\|>|\\?\\?|\\?\\.|\\.\\.\\.|==|!=|<<|>>|<=|>=|<|>|=|\\+|-|\\*|/|%|&|\\||\\^|~)"
     }
   }
 }

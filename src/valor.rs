@@ -1,14 +1,16 @@
 //! Modelo de valores em tempo de execução do kaju.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use num_bigint::BigInt;
-use num_traits::ToPrimitive;
+use num_traits::{FromPrimitive, ToPrimitive};
 
 use crate::ambiente::Ambiente;
 use crate::ast::{Cmd, Parametro};
+use crate::pilha;
 
 pub type ListaRef = Rc<RefCell<Vec<Valor>>>;
 pub type DicRef = Rc<RefCell<HashMap<String, Valor>>>;
@@ -170,6 +172,52 @@ impl Valor {
         }
     }
 
+    /// Ordem exata entre dois números: inteiros não passam por `f64`, que
+    /// perde precisão acima de 2^53. `None` com NaN ou se não forem números.
+    pub fn comparar_numeros(&self, outro: &Valor) -> Option<Ordering> {
+        match (self, outro) {
+            (Valor::Inteiro(a), Valor::Inteiro(b)) => Some(a.cmp(b)),
+            (Valor::Decimal(a), Valor::Decimal(b)) => a.partial_cmp(b),
+            (Valor::Decimal(f), inteiro) => inteiro.comparar_com_decimal(*f).map(Ordering::reverse),
+            (inteiro, Valor::Decimal(f)) => inteiro.comparar_com_decimal(*f),
+            _ => Some(self.como_big()?.cmp(&outro.como_big()?)),
+        }
+    }
+
+    fn comparar_com_decimal(&self, f: f64) -> Option<Ordering> {
+        // até 2^53 a conversão para f64 é exata
+        if let Valor::Inteiro(i) = self {
+            if i.unsigned_abs() <= 1 << 53 {
+                return (*i as f64).partial_cmp(&f);
+            }
+        }
+        let inteiro = self.como_big()?;
+        if f.is_nan() {
+            return None;
+        }
+        let Some(truncado) = BigInt::from_f64(f.trunc()) else {
+            // só sobram os infinitos
+            return Some(if f > 0.0 {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            });
+        };
+        // empatando na parte inteira, a fração decide
+        Some(
+            inteiro
+                .cmp(&truncado)
+                .then_with(|| 0.0.partial_cmp(&f.fract()).unwrap_or(Ordering::Equal)),
+        )
+    }
+
+    /// Ordem total de números para ordenar listas: NaN vai para o fim.
+    pub fn ordem_numerica(&self, outro: &Valor) -> Ordering {
+        let eh_nan = |v: &Valor| matches!(v, Valor::Decimal(f) if f.is_nan());
+        self.comparar_numeros(outro)
+            .unwrap_or_else(|| eh_nan(self).cmp(&eh_nan(outro)))
+    }
+
     /// Valor como `BigInt`, se for um inteiro (exato ou grande).
     pub fn como_big(&self) -> Option<BigInt> {
         match self {
@@ -181,6 +229,22 @@ impl Valor {
 
     /// Representação textual do valor (usada por `escreva` e `paraTexto`).
     pub fn para_texto(&self) -> String {
+        self.texto_em(&mut HashSet::new())
+    }
+
+    /// Endereço de uma lista, dicionário ou objeto, usado para achar ciclos.
+    pub fn endereco(&self) -> Option<usize> {
+        match self {
+            Valor::Lista(l) => Some(Rc::as_ptr(l) as *const u8 as usize),
+            Valor::Dicionario(d) => Some(Rc::as_ptr(d) as *const u8 as usize),
+            Valor::Objeto(o) => Some(Rc::as_ptr(o) as *const u8 as usize),
+            _ => None,
+        }
+    }
+
+    /// `abertos` guarda as coleções que estão sendo escritas: reencontrar uma
+    /// delas significa que ela contém a si mesma.
+    fn texto_em(&self, abertos: &mut HashSet<usize>) -> String {
         match self {
             Valor::Inteiro(i) => i.to_string(),
             Valor::GrandeInteiro(n) => n.to_string(),
@@ -189,18 +253,29 @@ impl Valor {
             Valor::Logico(b) => if *b { "verdadeiro" } else { "falso" }.to_string(),
             Valor::Nulo => "nulo".to_string(),
             Valor::Lista(itens) => {
-                let partes: Vec<String> = itens.borrow().iter().map(|v| v.para_texto()).collect();
+                let id = Rc::as_ptr(itens) as *const u8 as usize;
+                if pilha::quase_cheia() || !abertos.insert(id) {
+                    return "[...]".to_string();
+                }
+                let partes: Vec<String> =
+                    itens.borrow().iter().map(|v| v.texto_em(abertos)).collect();
+                abertos.remove(&id);
                 format!("[{}]", partes.join(", "))
             }
             Valor::Dicionario(mapa) => {
+                let id = Rc::as_ptr(mapa) as *const u8 as usize;
+                if pilha::quase_cheia() || !abertos.insert(id) {
+                    return "{...}".to_string();
+                }
                 let mapa = mapa.borrow();
                 // ordena as chaves para uma saída estável e previsível
                 let mut chaves: Vec<&String> = mapa.keys().collect();
                 chaves.sort();
                 let partes: Vec<String> = chaves
                     .iter()
-                    .map(|c| format!("\"{}\": {}", c, mapa[*c].para_texto()))
+                    .map(|c| format!("\"{}\": {}", c, mapa[*c].texto_em(abertos)))
                     .collect();
+                abertos.remove(&id);
                 format!("{{{}}}", partes.join(", "))
             }
             Valor::Funcao(f) => match &f.nome {
@@ -225,48 +300,67 @@ impl Valor {
             (
                 Valor::Inteiro(_) | Valor::GrandeInteiro(_) | Valor::Decimal(_),
                 Valor::Inteiro(_) | Valor::GrandeInteiro(_) | Valor::Decimal(_),
-            ) => self.como_f64() == outro.como_f64(),
+            ) => self.comparar_numeros(outro) == Some(Ordering::Equal),
             (Valor::Texto(a), Valor::Texto(b)) => a == b,
             (Valor::Logico(a), Valor::Logico(b)) => a == b,
             (Valor::Nulo, Valor::Nulo) => true,
-            // Listas e dicionários comparam por conteúdo (o mesmo objeto,
-            // via ptr_eq, é um atalho rápido que também evita ciclos triviais).
-            (Valor::Lista(a), Valor::Lista(b)) => {
-                Rc::ptr_eq(a, b) || {
-                    let (a, b) = (a.borrow(), b.borrow());
-                    a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.igual(y))
-                }
-            }
-            (Valor::Dicionario(a), Valor::Dicionario(b)) => {
-                Rc::ptr_eq(a, b) || {
-                    let (a, b) = (a.borrow(), b.borrow());
-                    a.len() == b.len()
-                        && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| v.igual(w)))
-                }
-            }
+            (Valor::Lista(_), Valor::Lista(_))
+            | (Valor::Dicionario(_), Valor::Dicionario(_))
+            | (Valor::Objeto(_), Valor::Objeto(_)) => self.estrutura_igual(outro),
             (Valor::Funcao(a), Valor::Funcao(b)) => Rc::ptr_eq(a, b),
             (Valor::Nativa(a), Valor::Nativa(b)) => Rc::ptr_eq(a, b),
             (Valor::Classe(a), Valor::Classe(b)) => Rc::ptr_eq(a, b),
-            // Registros comparam por conteúdo (mesmo tipo + campos iguais); objetos
-            // comuns comparam por identidade. (`igual` definido pelo usuário é
-            // tratado no interpretador, antes de chegar aqui.)
-            (Valor::Objeto(a), Valor::Objeto(b)) => {
-                Rc::ptr_eq(a, b) || {
+            _ => false,
+        }
+    }
+
+    /// Listas, dicionários e registros comparam por conteúdo; objetos comuns,
+    /// por identidade. (`igual` definido pelo usuário é tratado no
+    /// interpretador, antes de chegar aqui.) Usa uma fila em vez de recursão e
+    /// não revisita pares, então termina mesmo com estruturas cíclicas.
+    fn estrutura_igual(&self, outro: &Valor) -> bool {
+        let mut vistos = HashSet::new();
+        let mut pendentes = vec![(self.clone(), outro.clone())];
+        while let Some((a, b)) = pendentes.pop() {
+            let (ida, idb) = (a.endereco(), b.endereco());
+            if ida == idb || !vistos.insert((ida, idb)) {
+                continue;
+            }
+            // valores simples são comparados na hora; coleções entram na fila
+            let mut comparar = |x: &Valor, y: &Valor| {
+                if x.endereco().is_some() && y.endereco().is_some() {
+                    pendentes.push((x.clone(), y.clone()));
+                    true
+                } else {
+                    x.igual(y)
+                }
+            };
+            let iguais = match (&a, &b) {
+                (Valor::Lista(a), Valor::Lista(b)) => {
+                    let (a, b) = (a.borrow(), b.borrow());
+                    a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| comparar(x, y))
+                }
+                (Valor::Dicionario(a), Valor::Dicionario(b)) => {
+                    let (a, b) = (a.borrow(), b.borrow());
+                    a.len() == b.len()
+                        && a.iter()
+                            .all(|(k, v)| b.get(k).is_some_and(|w| comparar(v, w)))
+                }
+                (Valor::Objeto(a), Valor::Objeto(b)) => {
                     let (oa, ob) = (a.borrow(), b.borrow());
                     match &oa.classe.campos_registro {
-                        Some(campos) if Rc::ptr_eq(&oa.classe, &ob.classe) => {
-                            campos
-                                .iter()
-                                .all(|c| match (oa.campos.get(c), ob.campos.get(c)) {
-                                    (Some(x), Some(y)) => x.igual(y),
-                                    _ => false,
-                                })
-                        }
+                        Some(campos) if Rc::ptr_eq(&oa.classe, &ob.classe) => campos.iter().all(
+                            |c| matches!((oa.campos.get(c), ob.campos.get(c)), (Some(x), Some(y)) if comparar(x, y)),
+                        ),
                         _ => false,
                     }
                 }
+                _ => false,
+            };
+            if !iguais {
+                return false;
             }
-            _ => false,
         }
+        true
     }
 }

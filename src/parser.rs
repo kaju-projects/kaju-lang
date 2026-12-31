@@ -5,7 +5,12 @@ use crate::ast::{
 };
 use crate::erros::Diagnostico;
 use crate::lexer::Lexer;
+use crate::pilha;
 use crate::token::{Pedaco, Span, TipoToken, Token};
+
+/// Altura máxima da árvore de um programa (blocos, parênteses, operadores em
+/// cadeia). Acima disso, percorrer a árvore estouraria a pilha.
+const LIMITE_ANINHAMENTO: usize = 5_000;
 
 /// Argumentos analisados de uma chamada: posicionais e nomeados (`nome`, expr).
 type Argumentos = (Vec<Expr>, Vec<(String, Expr)>);
@@ -17,6 +22,9 @@ pub struct Parser {
     prof_laco: usize,
     /// Profundidade de funções aninhadas (para validar 'retorne').
     prof_funcao: usize,
+    /// Nível de aninhamento atual e o mais fundo já alcançado no trecho em análise.
+    nivel: usize,
+    pico: usize,
 }
 
 /// Une dois spans na mesma linha em um só (para apontar a expressão inteira).
@@ -55,6 +63,8 @@ impl Parser {
             pos: 0,
             prof_laco: 0,
             prof_funcao: 0,
+            nivel: 0,
+            pico: 0,
         }
     }
 
@@ -108,6 +118,49 @@ impl Parser {
         }
     }
 
+    // ---- Limite de aninhamento ----
+
+    fn checar_limite(&self, altura: usize) -> Result<(), Diagnostico> {
+        if altura <= LIMITE_ANINHAMENTO && !pilha::quase_cheia() {
+            return Ok(());
+        }
+        Err(Diagnostico::novo(
+            "K024",
+            "código aninhado fundo demais",
+            self.atual().span.clone(),
+        )
+        .com_rotulo(format!("passa de {LIMITE_ANINHAMENTO} níveis aqui"))
+        .com_ajuda("divida o trecho em variáveis ou funções menores"))
+    }
+
+    /// Roda uma regra recursiva contando um nível a mais.
+    fn aninhado<T>(
+        &mut self,
+        regra: impl FnOnce(&mut Self) -> Result<T, Diagnostico>,
+    ) -> Result<T, Diagnostico> {
+        self.nivel += 1;
+        self.pico = self.pico.max(self.nivel);
+        self.checar_limite(self.pico)?;
+        let resultado = regra(self);
+        self.nivel -= 1;
+        resultado
+    }
+
+    /// Começa uma cadeia de operadores; devolve o pico anterior.
+    fn abrir_cadeia(&mut self) -> usize {
+        std::mem::replace(&mut self.pico, self.nivel)
+    }
+
+    /// Cada elo da cadeia empurra a árvore já montada um nível para baixo.
+    fn elo(&mut self) -> Result<(), Diagnostico> {
+        self.pico += 1;
+        self.checar_limite(self.pico)
+    }
+
+    fn fechar_cadeia(&mut self, anterior: usize) {
+        self.pico = self.pico.max(anterior);
+    }
+
     // ---- Nível superior ----
 
     pub fn analisar(&mut self) -> Result<Vec<Cmd>, Vec<Diagnostico>> {
@@ -117,7 +170,14 @@ impl Parser {
             match self.declaracao() {
                 Ok(cmd) => cmds.push(cmd),
                 Err(diag) => {
+                    // o erro sai no meio da recursão, sem desfazer a contagem
+                    (self.nivel, self.pico) = (0, 0);
+                    let fundo_demais = diag.codigo == "K024";
                     erros.push(diag);
+                    // depois dele o resto do trecho só geraria ruído
+                    if fundo_demais {
+                        break;
+                    }
                     // limita para não inundar a saída em arquivos muito quebrados
                     if erros.len() >= 20 {
                         break;
@@ -595,6 +655,10 @@ impl Parser {
     }
 
     fn bloco(&mut self) -> Result<Vec<Cmd>, Diagnostico> {
+        self.aninhado(Self::bloco_interno)
+    }
+
+    fn bloco_interno(&mut self) -> Result<Vec<Cmd>, Diagnostico> {
         self.consumir(
             &TipoToken::ChaveEsq,
             "K005",
@@ -694,11 +758,11 @@ impl Parser {
         let entao = self.bloco()?;
         let senao = if self.verificar(&TipoToken::SenaoSe) {
             // 'senaose' encadeia outro se (palavra única)
-            Some(vec![self.cmd_se()?])
+            Some(vec![self.aninhado(Self::cmd_se)?])
         } else if self.casar(&TipoToken::Senao) {
             if self.verificar(&TipoToken::Se) {
                 // 'senao se' (duas palavras) também é aceito
-                Some(vec![self.cmd_se()?])
+                Some(vec![self.aninhado(Self::cmd_se)?])
             } else {
                 Some(self.bloco()?)
             }
@@ -777,6 +841,10 @@ impl Parser {
     /// Analisa um padrão de `caso`: identificador (vincula), `_` (curinga),
     /// literal (igualdade), `[...]` (lista) ou `{...}` (dicionário).
     fn analisar_padrao(&mut self) -> Result<Padrao, Diagnostico> {
+        self.aninhado(Self::padrao_interno)
+    }
+
+    fn padrao_interno(&mut self) -> Result<Padrao, Diagnostico> {
         if matches!(self.atual().tipo, TipoToken::Identificador(_)) {
             // `Enum.Variante` (identificador seguido de '.') é um literal a
             // comparar, não uma vinculação.
@@ -1008,6 +1076,10 @@ impl Parser {
     }
 
     fn atribuicao(&mut self) -> Result<Expr, Diagnostico> {
+        self.aninhado(Self::atribuicao_interna)
+    }
+
+    fn atribuicao_interna(&mut self) -> Result<Expr, Diagnostico> {
         let esq = self.ternario()?;
 
         // atribuição simples: alvo = valor
@@ -1086,14 +1158,14 @@ impl Parser {
     fn ternario(&mut self) -> Result<Expr, Diagnostico> {
         let condicao = self.coalescencia()?;
         if self.casar(&TipoToken::Interrogacao) {
-            let entao = self.ternario()?;
+            let entao = self.aninhado(Self::ternario)?;
             self.consumir(
                 &TipoToken::DoisPontos,
                 "K019",
                 "esperava ':' no operador condicional".into(),
                 "use 'condicao ? valorSeVerdadeiro : valorSeFalso'".into(),
             )?;
-            let senao = self.ternario()?;
+            let senao = self.aninhado(Self::ternario)?;
             let span = unir_span(&condicao.span(), &senao.span());
             return Ok(Expr::Ternario {
                 condicao: Box::new(condicao),
@@ -1107,11 +1179,13 @@ impl Parser {
 
     // Coalescência de nulo `??` — precedência menor que `ou`/`e`, maior que o ternário.
     fn coalescencia(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.pipe()?;
         while self.verificar(&TipoToken::InterrogacaoDupla) {
             self.avancar();
             let dir = self.pipe()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Logica {
                 op: OpLogica::CoalesceNulo,
                 esq: Box::new(esq),
@@ -1119,31 +1193,37 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     // Encadeamento `|>`: `x |> f(a)` vira `f(x, a)`; `x |> f` vira `f(x)`.
     fn pipe(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.ou_logico()?;
         while self.verificar(&TipoToken::Pipe) {
             self.avancar();
             let dir = self.ou_logico()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Pipe {
                 esq: Box::new(esq),
                 dir: Box::new(dir),
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn ou_logico(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.e_logico()?;
         while self.verificar(&TipoToken::Ou) {
             self.avancar();
             let dir = self.e_logico()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Logica {
                 op: OpLogica::Ou,
                 esq: Box::new(esq),
@@ -1151,15 +1231,18 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn e_logico(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.ou_bit()?;
         while self.verificar(&TipoToken::E) {
             self.avancar();
             let dir = self.ou_bit()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Logica {
                 op: OpLogica::E,
                 esq: Box::new(esq),
@@ -1167,16 +1250,19 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     // Operadores de bits: | (menor precedência) -> ^ -> & (maior)
     fn ou_bit(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.xor_bit()?;
         while self.verificar(&TipoToken::OuBit) {
             self.avancar();
             let dir = self.xor_bit()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Binaria {
                 op: OpBinaria::OuBit,
                 esq: Box::new(esq),
@@ -1184,15 +1270,18 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn xor_bit(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.e_bit()?;
         while self.verificar(&TipoToken::OuExclusivo) {
             self.avancar();
             let dir = self.e_bit()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Binaria {
                 op: OpBinaria::XorBit,
                 esq: Box::new(esq),
@@ -1200,15 +1289,18 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn e_bit(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.igualdade()?;
         while self.verificar(&TipoToken::EBit) {
             self.avancar();
             let dir = self.igualdade()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Binaria {
                 op: OpBinaria::EBit,
                 esq: Box::new(esq),
@@ -1216,10 +1308,12 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn igualdade(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.comparacao()?;
         loop {
             let op = match self.atual().tipo {
@@ -1230,6 +1324,7 @@ impl Parser {
             self.avancar();
             let dir = self.comparacao()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Binaria {
                 op,
                 esq: Box::new(esq),
@@ -1237,10 +1332,12 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn comparacao(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.deslocamento()?;
         loop {
             let op = match self.atual().tipo {
@@ -1253,6 +1350,7 @@ impl Parser {
             self.avancar();
             let dir = self.deslocamento()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Binaria {
                 op,
                 esq: Box::new(esq),
@@ -1260,10 +1358,12 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn deslocamento(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.soma()?;
         loop {
             let op = match self.atual().tipo {
@@ -1274,6 +1374,7 @@ impl Parser {
             self.avancar();
             let dir = self.soma()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Binaria {
                 op,
                 esq: Box::new(esq),
@@ -1281,10 +1382,12 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn soma(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.produto()?;
         loop {
             let op = match self.atual().tipo {
@@ -1295,6 +1398,7 @@ impl Parser {
             self.avancar();
             let dir = self.produto()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Binaria {
                 op,
                 esq: Box::new(esq),
@@ -1302,10 +1406,12 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
     fn produto(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut esq = self.unario()?;
         loop {
             let op = match self.atual().tipo {
@@ -1317,6 +1423,7 @@ impl Parser {
             self.avancar();
             let dir = self.unario()?;
             let span = unir_span(&esq.span(), &dir.span());
+            self.elo()?;
             esq = Expr::Binaria {
                 op,
                 esq: Box::new(esq),
@@ -1324,6 +1431,7 @@ impl Parser {
                 span,
             };
         }
+        self.fechar_cadeia(anterior);
         Ok(esq)
     }
 
@@ -1336,7 +1444,7 @@ impl Parser {
         };
         if let Some(op) = op {
             let tok = self.avancar();
-            let expr = self.unario()?;
+            let expr = self.aninhado(Self::unario)?;
             let span = unir_span(&tok.span, &expr.span());
             Ok(Expr::Unaria {
                 op,
@@ -1393,6 +1501,7 @@ impl Parser {
     }
 
     fn chamada(&mut self) -> Result<Expr, Diagnostico> {
+        let anterior = self.abrir_cadeia();
         let mut expr = self.primario()?;
         loop {
             if self.verificar(&TipoToken::ParenEsq) {
@@ -1480,12 +1589,20 @@ impl Parser {
             } else {
                 break;
             }
+            self.elo()?;
         }
+        self.fechar_cadeia(anterior);
         Ok(expr)
     }
 
     /// Erro de uma expressão inválida dentro de uma interpolação de texto.
     fn erro_interp(&self, interno: &Diagnostico, span: &Span) -> Diagnostico {
+        // o limite de aninhamento vale para o texto inteiro, sem trocar o código
+        if interno.codigo == "K024" {
+            let mut diag = interno.clone();
+            diag.span = span.clone();
+            return diag;
+        }
         Diagnostico::novo(
             "K018",
             format!("erro na interpolação de texto: {}", interno.mensagem),
@@ -1519,14 +1636,19 @@ impl Parser {
                 self.avancar();
                 // constrói: "" + parte0 + parte1 + ... (garante semântica de texto)
                 let mut acc = Expr::Texto(String::new(), tok.span.clone());
+                let anterior = self.abrir_cadeia();
                 for p in pedacos {
+                    self.elo()?;
                     let parte = match p {
                         Pedaco::Lit(s) => Expr::Texto(s, tok.span.clone()),
                         Pedaco::Cod(src) => {
                             let toks = Lexer::novo(&src)
                                 .tokenizar()
                                 .map_err(|d| self.erro_interp(&d, &tok.span))?;
-                            Parser::novo(toks)
+                            let mut interno = Parser::novo(toks);
+                            // a expressão interpolada continua do nível atual
+                            (interno.nivel, interno.pico) = (self.pico, self.pico);
+                            interno
                                 .analisar_expressao()
                                 .map_err(|d| self.erro_interp(&d, &tok.span))?
                         }
@@ -1538,6 +1660,7 @@ impl Parser {
                         span: tok.span.clone(),
                     };
                 }
+                self.fechar_cadeia(anterior);
                 Ok(acc)
             }
             TipoToken::Verdadeiro => {
@@ -1577,6 +1700,7 @@ impl Parser {
                         "esperava o nome da classe após '.'".into(),
                         "escreva o nome do membro aqui".into(),
                     )?;
+                    self.elo()?;
                     let span = unir_span(&classe.span(), &membro.span);
                     classe = Expr::Acesso {
                         alvo: Box::new(classe),

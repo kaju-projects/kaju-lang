@@ -1,0 +1,27 @@
+name: Propor uma mudança na linguagem
+description: Nova sintaxe, função da biblioteca padrão ou mudança de comportamento.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Que problema isso resolve?
+    validations:
+      required: true
+  - type: textarea
+    id: exemplo
+    attributes:
+      label: Como o código ficaria
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Como se faz hoje e que alternativas você considerou
+  - type: checkboxes
+    id: compat
+    attributes:
+      label: Compatibilidade
+      options:
+        - label: Esta proposta muda o comportamento de programas que já funcionam

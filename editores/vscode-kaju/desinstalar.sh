@@ -8,11 +8,10 @@
 
 set -eu
 
-CANDIDATOS="$HOME/.vscode/extensions $HOME/.vscode-oss/extensions $HOME/.vscodium/extensions $HOME/.vscode-server/extensions"
-
 removeu=0
-for base in $CANDIDATOS; do
-    for d in "$base"/kaju-*; do
+for base in "$HOME/.vscode/extensions" "$HOME/.vscode-oss/extensions" "$HOME/.vscodium/extensions" "$HOME/.vscode-server/extensions"; do
+    # o dígito evita apagar outra extensão que comece com "kaju-"
+    for d in "$base"/kaju-[0-9]*; do
         [ -d "$d" ] || continue
         rm -rf "$d"
         echo "kaju: removida $d"

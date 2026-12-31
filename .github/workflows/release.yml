@@ -1,13 +1,12 @@
 name: Release
 
-# Dispara ao publicar uma tag de versão, ex.: git tag v0.1.0 && git push origin v0.1.0
 on:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -17,10 +16,9 @@ jobs:
     name: Binário (${{ matrix.alvo }})
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             alvo: x86_64-unknown-linux-gnu
             arquivo: kaju-linux-x86_64.tar.gz
           - os: windows-latest
@@ -33,24 +31,18 @@ jobs:
             alvo: x86_64-apple-darwin
             arquivo: kaju-macos-x86_64.tar.gz
     steps:
-      - uses: actions/checkout@v5
-
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.alvo }}
-
       - uses: Swatinem/rust-cache@v2
-
-      - name: Compilar
-        run: cargo build --release --target ${{ matrix.alvo }}
+      - run: cargo build --release --locked --target ${{ matrix.alvo }}
 
       - name: Empacotar (Unix)
         if: runner.os != 'Windows'
-        shell: bash
         run: |
           mkdir dist
-          cp "target/${{ matrix.alvo }}/release/kaju" dist/
-          cp README.md LICENSE dist/
+          cp "target/${{ matrix.alvo }}/release/kaju" README.md LICENSE dist/
           tar -czf "${{ matrix.arquivo }}" -C dist .
 
       - name: Empacotar (Windows)
@@ -58,13 +50,57 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
-          Copy-Item "target/${{ matrix.alvo }}/release/kaju.exe" dist/
-          Copy-Item README.md, LICENSE dist/
+          Copy-Item "target/${{ matrix.alvo }}/release/kaju.exe", README.md, LICENSE dist/
           Compress-Archive -Path dist/* -DestinationPath "${{ matrix.arquivo }}"
 
-      - name: Publicar no Release
-        uses: softprops/action-gh-release@v3
+      - uses: actions/upload-artifact@v7
         with:
-          files: ${{ matrix.arquivo }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
+          name: ${{ matrix.alvo }}
+          path: ${{ matrix.arquivo }}
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar Release
+    needs: binarios
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Conferir tag e Cargo.toml
+        run: |
+          versao="${GITHUB_REF_NAME#v}"
+          grep -qx "version = \"$versao\"" Cargo.toml
+
+      - name: Notas a partir do CHANGELOG
+        run: |
+          versao="${GITHUB_REF_NAME#v}"
+          awk -v v="$versao" '
+            /^## \[/ { if (achou) exit; achou = index($0, "## [" v "]") == 1; next }
+            achou' CHANGELOG.md > notas.md
+          test -s notas.md
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Empacotar extensão do VS Code
+        working-directory: editores/vscode-kaju
+        run: npx --yes @vscode/vsce@3 package --out ../../dist/
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+
+      - name: Criar o Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file notas.md

@@ -13,6 +13,8 @@ mod interpreter;
 mod lexer;
 mod metodos;
 mod parser;
+mod pilha;
+mod saida;
 mod token;
 mod valor;
 
@@ -25,6 +27,16 @@ use parser::Parser;
 use token::TipoToken;
 
 fn main() -> ExitCode {
+    pilha::executar(principal)
+}
+
+fn principal() -> ExitCode {
+    let codigo = comando();
+    saida::descarregar();
+    codigo
+}
+
+fn comando() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(|s| s.as_str()) {
         Some("explique") => explicar_codigo(args.get(2)),
@@ -34,7 +46,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("--versao") | Some("-v") | Some("versao") => {
-            println!("kaju {}", env!("CARGO_PKG_VERSION"));
+            saida::linha(&format!("kaju {}", env!("CARGO_PKG_VERSION")));
             ExitCode::SUCCESS
         }
         Some(caminho) => executar_arquivo(caminho),
@@ -46,7 +58,7 @@ fn main() -> ExitCode {
 }
 
 fn mostrar_ajuda() {
-    println!(
+    saida::linha(&format!(
         "kaju {} — linguagem de programação interpretada, em português.
 
 USO:
@@ -66,7 +78,7 @@ Ctrl+D sai.
 
 Documentação: o livro em docs/livro e a especificação em ESPECIFICACAO.md.",
         env!("CARGO_PKG_VERSION")
-    );
+    ));
 }
 
 /// `kaju explique K016` — mostra a explicação detalhada de um código de erro.
@@ -89,7 +101,7 @@ fn explicar_codigo(codigo: Option<&String>) -> ExitCode {
     }
     match explicacoes::explicar(&norm) {
         Some(texto) => {
-            println!("{}", texto);
+            saida::linha(texto);
             ExitCode::SUCCESS
         }
         None => {
@@ -166,8 +178,11 @@ fn executar_testes(alvo: Option<&String>) -> ExitCode {
     };
 
     if arquivos.is_empty() {
-        println!("nenhum arquivo de teste encontrado em '{}'.", alvo);
-        println!("(procuro arquivos .kaju/.kj com 'teste' no nome)");
+        saida::linha(&format!(
+            "nenhum arquivo de teste encontrado em '{}'.",
+            alvo
+        ));
+        saida::linha("(procuro arquivos .kaju/.kj com 'teste' no nome)");
         return ExitCode::SUCCESS;
     }
 
@@ -191,21 +206,21 @@ fn executar_testes(alvo: Option<&String>) -> ExitCode {
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
 
-        println!("\n{}", nome_arq);
+        saida::linha(&format!("\n{}", nome_arq));
         match rodar_testes_arquivo(&fonte, base) {
             Ok(resultados) => {
                 if resultados.is_empty() {
-                    println!("  (nenhuma função 'teste*' encontrada)");
+                    saida::linha("  (nenhuma função 'teste*' encontrada)");
                 }
                 for r in resultados {
                     match r.erro {
                         None => {
-                            println!("  \u{2713} {}", r.nome);
+                            saida::linha(&format!("  \u{2713} {}", r.nome));
                             ok += 1;
                         }
                         Some(d) => {
-                            println!("  \u{2717} {}", r.nome);
-                            println!("      {}: {}", d.codigo, d.mensagem);
+                            saida::linha(&format!("  \u{2717} {}", r.nome));
+                            saida::linha(&format!("      {}: {}", d.codigo, d.mensagem));
                             falhas += 1;
                         }
                     }
@@ -225,7 +240,10 @@ fn executar_testes(alvo: Option<&String>) -> ExitCode {
     } else {
         String::new()
     };
-    println!("\nresumo: {} passaram, {} falharam{}", ok, falhas, extra);
+    saida::linha(&format!(
+        "\nresumo: {} passaram, {} falharam{}",
+        ok, falhas, extra
+    ));
 
     if falhas > 0 || arquivos_com_erro > 0 {
         ExitCode::FAILURE
@@ -301,9 +319,11 @@ fn repl() {
     use rustyline::DefaultEditor;
     use rustyline::error::ReadlineError;
 
-    println!("kaju — REPL interativo.");
-    println!("Digite código e Enter. Blocos com {{ }} pedem mais linhas (prompt ....>).");
-    println!("Seta ↑/↓ navega no histórico; Ctrl+C cancela a linha; Ctrl+D sai.");
+    saida::linha("kaju — REPL interativo.");
+    saida::linha(&format!(
+        "Digite código e Enter. Blocos com {{ }} pedem mais linhas (prompt ....>)."
+    ));
+    saida::linha("Seta ↑/↓ navega no histórico; Ctrl+C cancela a linha; Ctrl+D sai.");
 
     let mut editor = match DefaultEditor::new() {
         Ok(e) => e,
@@ -358,7 +378,7 @@ fn repl() {
         };
         match Parser::novo(tokens).analisar() {
             Ok(programa) => match interp.executar_repl(&programa) {
-                Ok(Some(resultado)) => println!("{}", resultado),
+                Ok(Some(resultado)) => saida::linha(&resultado),
                 Ok(None) => {}
                 Err(diag) => eprint!("{}", diag.render("<repl>", &buffer)),
             },
