@@ -13,7 +13,18 @@ constante PI = 3.14159
 // PI = 4    // erro K009: não é possível reatribuir uma constante
 ```
 
-Reatribuir uma `constante` é um erro relatado pelo interpretador. Isso deixa explícito, para quem lê o programa, que aquele valor não se altera.
+Reatribuir uma `constante` é um erro relatado pelo interpretador. Declarar de novo o mesmo nome, no mesmo escopo, também é. Isso deixa explícito, para quem lê o programa, que aquele valor não se altera.
+
+## Um comando por linha
+
+Não se usa `;` no kaju: cada comando fica na sua linha. Um comando longo pode ocupar várias, com uma regra só: o `(` de uma chamada e o `[` de um índice ficam na mesma linha do nome. No começo de uma linha, eles iniciam outro comando.
+
+```kaju
+escreva(
+    "dentro dos parênteses,",
+    "quebre à vontade"
+)
+```
 
 ## Atribuição composta
 

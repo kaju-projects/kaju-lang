@@ -148,6 +148,9 @@ src/
 ├── metodos.rs      métodos das coleções (.mapeie, .ordene, ...)
 ├── embutidos.rs    biblioteca padrão (funções globais)
 ├── explicacoes.rs  explicações dos erros (kaju explique)
+├── fontes.rs       textos-fonte carregados, para o erro mostrar o arquivo certo
+├── pilha.rs        pilha de execução e seu limite
+├── saida.rs        escrita na saída padrão
 └── erros.rs        diagnósticos ricos em português
 ```
 

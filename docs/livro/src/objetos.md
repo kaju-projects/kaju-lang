@@ -204,6 +204,6 @@ escolha favorita {
 }
 ```
 
-Comparado a usar textos como `"azul"`, o enum evita erros de digitação (um `Cor.Azlu` acusa erro na hora) e documenta quais valores existem.
+Comparado a usar textos como `"azul"`, o enum evita erros de digitação (um `Cor.Azlu` acusa erro na hora) e documenta quais valores existem. Eles são fixos: o programa não consegue trocar `Cor.Azul` por outra coisa.
 
 Com funções e objetos você já consegue estruturar programas completos. Quando algo dá errado durante a execução, é hora de tratar [erros e exceções](./erros.md).
