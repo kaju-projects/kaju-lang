@@ -5,9 +5,22 @@ edition = "2024"
 description = "Linguagem de programação interpretada, de uso geral, totalmente em português"
 license = "MIT"
 authors = ["Julio Barbosa", "Kauan Turcato"]
+repository = "https://github.com/kaju-projects/kaju-lang"
+homepage = "https://kajulang.kauan.online"
+readme = "README.md"
+keywords = ["linguagem", "interpretador", "portugues", "educacao"]
+categories = ["compilers", "command-line-utilities"]
+# A marca tem centenas de imagens, que não fazem parte do programa.
+exclude = ["/logo", "/editores", "/docs", "/.github"]
 
 [dependencies]
 rustyline = "18.0.1"
-serde_json = "1.0.150"
+serde_json = "1.0.157"
 num-bigint = "0.4"
 num-traits = "0.2"
+
+# Binário menor: é o que as pessoas baixam em Releases.
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
