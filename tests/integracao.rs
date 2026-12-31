@@ -1578,3 +1578,203 @@ fn inteiros_acima_de_2_elevado_a_53_comparam_e_contam_certo() {
          9223372036854775808\n9223372036854775807\n9223372036854775806\n"
     );
 }
+
+// ---- Correções da 1.2: casos em que o programa errava em silêncio ----
+
+#[test]
+fn retorne_sozinho_nao_executa_a_linha_de_baixo() {
+    let (out, err, ok) = rodar(
+        r#"
+funcao f(x) {
+    se x {
+        retorne
+        escreva("não devia rodar")
+    }
+    retorne x // o valor na mesma linha continua valendo
+}
+escreva(f(verdadeiro), f(falso))
+"#,
+    );
+    assert!(ok, "erro: {err}");
+    assert_eq!(out, "nulo falso\n");
+}
+
+#[test]
+fn linha_nova_com_parentese_ou_colchete_comeca_outro_comando() {
+    let (out, err, ok) = rodar(
+        r#"
+var b = 2
+(b + 1) |> escreva
+var a = b
+[1, 2].mapeie(funcao(x) { escreva(x + a) })
+escreva(b) /* comentário com
+quebra */ (escreva("fim"))
+"#,
+    );
+    assert!(ok, "erro: {err}");
+    assert_eq!(out, "3\n3\n4\n2\nfim\n");
+}
+
+#[test]
+fn chamada_e_encadeamento_em_varias_linhas_continuam_valendo() {
+    let (out, err, ok) = rodar(
+        r#"
+var nomes = ["ana", "bia", "caio"]
+var curtos = nomes
+    .filtre(funcao(n) { retorne tamanho(n) == 3 })
+    .mapeie(
+        funcao(n) {
+            retorne n.maiusculas()
+        }
+    )
+nomes[
+    0
+] = "eva"
+escreva(
+    curtos.junte(", "),
+    nomes[0]
+)
+curtos
+    |> junte("-")
+    |> escreva
+"#,
+    );
+    assert!(ok, "erro: {err}");
+    assert_eq!(out, "ANA, BIA eva\nANA-BIA\n");
+}
+
+#[test]
+fn para_inteiro_e_para_numero_sao_exatos_com_numeros_grandes() {
+    let (out, err, ok) = rodar(
+        r#"
+escreva(paraInteiro(1000000000000000.0 * 1000000000000000.0))
+escreva(paraInteiro(99999999999999999999), paraInteiro("-99999999999999999999"))
+escreva(paraNumero("99999999999999999999") + 1, paraNumero(99999999999999999999))
+escreva(paraInteiro(-7.9), paraInteiro(" 42 "), paraNumero("2.5"), paraNumero("-3"))
+para cada ruim em ["", "12a", "1_000", "-", "9.5"] {
+    tente { paraInteiro(ruim) escreva("aceitou", ruim) } capture (erro) { escreva(erro.codigo) }
+}
+tente { paraInteiro(paraNumero("inf")) } capture (erro) { escreva(erro.mensagem) }
+"#,
+    );
+    assert!(ok, "erro: {err}");
+    assert_eq!(
+        out,
+        "1000000000000000019884624838656\n\
+         99999999999999999999 -99999999999999999999\n\
+         100000000000000000000 99999999999999999999\n\
+         -7 42 2.5 -3\n\
+         K203\nK203\nK203\nK203\nK203\n\
+         'paraInteiro' não aceita NaN nem infinito\n"
+    );
+}
+
+#[test]
+fn valores_de_enum_nao_mudam() {
+    let (out, err, ok) = rodar(
+        r#"
+enum Cor { Azul, Verde }
+var c = Cor.Azul
+tente { Cor.Azul = 5 } capture (erro) { escreva(erro.codigo, erro.mensagem) }
+tente { Cor.Rosa = 1 } capture (erro) { escreva(erro.codigo) }
+tente { c.nome = "x" } capture (erro) { escreva(erro.codigo) }
+escreva(Cor.Azul, c == Cor.Azul)
+"#,
+    );
+    assert!(ok, "erro: {err}");
+    assert_eq!(
+        out,
+        "K009 os valores do enum 'Cor' são fixos\nK009\nK009\nCor.Azul verdadeiro\n"
+    );
+}
+
+#[test]
+fn constante_nao_e_trocada_por_nova_declaracao() {
+    for troca in [
+        "var K = 2",
+        "constante K = 2",
+        "var a, K = 1, 2",
+        "funcao K() { }",
+        "classe K { }",
+        "registro K(x)",
+        "enum K { A }",
+    ] {
+        let (_, err, ok) = rodar(&format!("constante K = 1\n{troca}\n"));
+        assert!(!ok, "aceitou: {troca}");
+        assert!(err.contains("erro[K009]: 'K' já é uma constante"), "{err}");
+        assert!(err.contains(":2:"), "aponta a nova declaração: {err}");
+    }
+}
+
+#[test]
+fn constante_pode_ter_o_mesmo_nome_em_outro_escopo() {
+    let (out, err, ok) = rodar(
+        r#"
+constante PI = 3 // o PI da biblioteca pode ser substituído
+constante K = 1
+funcao f() {
+    var K = 10
+    K += 1
+    retorne K
+}
+para i de 1 ate 2 {
+    constante K = i * 100
+    escreva(K)
+}
+var v = 1
+var v = 2 // variável comum pode ser declarada de novo
+escreva(PI, K, f(), v)
+"#,
+    );
+    assert!(ok, "erro: {err}");
+    assert_eq!(out, "100\n200\n3 1 11 2\n");
+}
+
+#[test]
+fn erro_em_modulo_mostra_o_arquivo_do_modulo() {
+    let modulo = "// comentário\nfuncao falha(x) {\n    retorne x + nulo\n}\n";
+    let principal = "importe \"mod.kaju\" como m\nescreva(\"oi\")\n\n\nm.falha(1)\n";
+    let (out, err, ok) = rodar_projeto(
+        &[("principal.kaju", principal), ("mod.kaju", modulo)],
+        "principal.kaju",
+    );
+    assert!(!ok);
+    assert_eq!(out, "oi\n");
+    assert!(err.contains("mod.kaju:3:13"), "{err}");
+    assert!(err.contains("3 |     retorne x + nulo"), "{err}");
+    assert!(!err.contains("principal.kaju"), "{err}");
+
+    // e um erro no próprio arquivo continua apontando para ele
+    let (_, err, _) = rodar_projeto(
+        &[
+            (
+                "principal.kaju",
+                "importe \"mod.kaju\" como m\nescreva(sumiu)\n",
+            ),
+            ("mod.kaju", modulo),
+        ],
+        "principal.kaju",
+    );
+    assert!(err.contains("principal.kaju:2:9"), "{err}");
+}
+
+#[test]
+fn erro_dentro_de_interpolacao_aponta_a_linha_certa() {
+    let (_, err, ok) = rodar("var x = 1\n\nescreva($\"valor: {x + nulo}\")\n");
+    assert!(!ok);
+    assert!(err.contains(":3:19"), "{err}");
+    assert!(err.contains("3 | escreva($\"valor: {x + nulo}\")"), "{err}");
+}
+
+#[test]
+fn arquivo_com_bom_do_windows_abre() {
+    let (out, err, ok) = rodar("\u{feff}escreva(\"oi\")\r\nescreva(sumiu)\r\n");
+    assert!(!ok);
+    assert_eq!(out, "oi\n", "{err}");
+    assert!(err.contains("K001") && err.contains(":2:9"), "{err}");
+
+    // o BOM não desloca a coluna de um erro na primeira linha
+    let (_, err, _) = rodar("\u{feff}escreva(sumiu)\n");
+    assert!(err.contains(":1:9"), "{err}");
+    assert!(!err.contains('\u{feff}'), "{err}");
+}

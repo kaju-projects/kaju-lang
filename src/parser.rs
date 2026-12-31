@@ -32,7 +32,7 @@ fn unir_span(a: &Span, b: &Span) -> Span {
     if a.linha == b.linha {
         let ini = a.coluna.min(b.coluna);
         let fim = (a.coluna + a.comprimento).max(b.coluna + b.comprimento);
-        Span::novo(a.linha, ini, fim - ini)
+        Span::novo(a.linha, ini, fim - ini).da_fonte(a.fonte)
     } else {
         a.clone()
     }
@@ -1060,8 +1060,9 @@ impl Parser {
             )
             .com_rotulo("fora de uma função aqui"));
         }
-        // Sem valor se o próximo token fecha o bloco ou termina o arquivo.
-        let valor = if self.verificar(&TipoToken::ChaveDir) || self.fim() {
+        // Sem valor se a linha acaba aqui: o que vem embaixo é outro comando.
+        let sozinho = self.atual().quebra || self.verificar(&TipoToken::ChaveDir) || self.fim();
+        let valor = if sozinho {
             None
         } else {
             Some(self.expressao()?)
@@ -1504,7 +1505,10 @@ impl Parser {
         let anterior = self.abrir_cadeia();
         let mut expr = self.primario()?;
         loop {
-            if self.verificar(&TipoToken::ParenEsq) {
+            // Numa linha nova, '(' e '[' começam outro comando em vez de continuar
+            // este. O '.' continua valendo, para encadear métodos linha a linha.
+            let mesma_linha = !self.atual().quebra;
+            if mesma_linha && self.verificar(&TipoToken::ParenEsq) {
                 self.avancar();
                 let (args, nomeados) = self.analisar_argumentos()?;
                 let fim = self.consumir(
@@ -1520,7 +1524,7 @@ impl Parser {
                     nomeados,
                     span,
                 };
-            } else if self.verificar(&TipoToken::ColcheteEsq) {
+            } else if mesma_linha && self.verificar(&TipoToken::ColcheteEsq) {
                 self.avancar();
                 // Pode ser indexação `a[i]` ou fatiamento `a[i:j]`, `a[i:]`,
                 // `a[:j]`, `a[:]`. O ':' distingue os dois.
@@ -1641,8 +1645,8 @@ impl Parser {
                     self.elo()?;
                     let parte = match p {
                         Pedaco::Lit(s) => Expr::Texto(s, tok.span.clone()),
-                        Pedaco::Cod(src) => {
-                            let toks = Lexer::novo(&src)
+                        Pedaco::Cod(src, linha, coluna) => {
+                            let toks = Lexer::trecho(&src, tok.span.fonte, linha, coluna)
                                 .tokenizar()
                                 .map_err(|d| self.erro_interp(&d, &tok.span))?;
                             let mut interno = Parser::novo(toks);

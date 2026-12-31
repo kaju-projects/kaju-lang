@@ -77,8 +77,10 @@ impl Interpretador {
 
     /// Cria o interpretador resolvendo `importe` relativo a `base_dir`.
     pub fn com_base(base_dir: PathBuf) -> Self {
-        let global = Ambiente::global();
-        embutidos::registrar(&global);
+        // A biblioteca fica num escopo acima do programa, que assim pode declarar um
+        // nome igual ao de uma função ou constante dela (como 'PI').
+        let biblioteca = Ambiente::global();
+        embutidos::registrar(&biblioteca);
         let classe_erro = Rc::new(ClasseKaju {
             nome: "Erro".to_string(),
             construtor: None,
@@ -100,11 +102,11 @@ impl Interpretador {
             eh_enum: false,
         });
         // Torna a classe Erro visível para o usuário também.
-        global
+        biblioteca
             .borrow_mut()
             .definir("Erro", Valor::Classe(classe_erro.clone()), false);
         Interpretador {
-            global,
+            global: Ambiente::com_pai(biblioteca),
             classe_erro,
             classe_modulo,
             base_dir,
@@ -135,7 +137,8 @@ impl Interpretador {
             .com_rotulo("não foi possível abrir o arquivo")
         })?;
 
-        let tokens = Lexer::novo(&fonte)
+        let nome = completo.strip_prefix(".").unwrap_or(&completo);
+        let tokens = Lexer::com_nome(&nome.display().to_string(), &fonte)
             .tokenizar()
             .map_err(|d| self.envolver_erro_modulo(caminho, &d, span))?;
         let programa = Parser::novo(tokens)
@@ -272,23 +275,44 @@ impl Interpretador {
         Ok(Fluxo::Segue)
     }
 
+    /// Cria um nome no escopo atual. Uma nova declaração não troca uma constante.
+    fn declarar(
+        &self,
+        amb: &Rc<RefCell<Ambiente>>,
+        nome: &str,
+        valor: Valor,
+        constante: bool,
+        span: &Span,
+    ) -> Result<(), Diagnostico> {
+        if amb.borrow_mut().declarar(nome, valor, constante) {
+            return Ok(());
+        }
+        Err(Diagnostico::novo(
+            "K009",
+            format!("'{nome}' já é uma constante e não pode ser declarada de novo"),
+            span.clone(),
+        )
+        .com_rotulo("este nome já tem um valor fixo")
+        .com_ajuda("use outro nome, ou declare a primeira com 'var' se ela precisa mudar"))
+    }
+
     fn executar(&mut self, cmd: &Cmd, amb: &Rc<RefCell<Ambiente>>) -> Result<Fluxo, Diagnostico> {
         match cmd {
             Cmd::DeclVar {
                 nome,
                 valor,
                 constante,
-                ..
+                span,
             } => {
                 let v = self.avaliar(valor, amb)?;
-                amb.borrow_mut().definir(nome.clone(), v, *constante);
+                self.declarar(amb, nome, v, *constante, span)?;
                 Ok(Fluxo::Segue)
             }
             Cmd::DeclFuncao {
                 nome,
                 params,
                 corpo,
-                ..
+                span,
             } => {
                 let f = Valor::Funcao(Rc::new(FuncaoKaju {
                     nome: Some(nome.clone()),
@@ -296,7 +320,7 @@ impl Interpretador {
                     corpo: corpo.clone(),
                     closure: amb.clone(),
                 }));
-                amb.borrow_mut().definir(nome.clone(), f, false);
+                self.declarar(amb, nome, f, false, span)?;
                 Ok(Fluxo::Segue)
             }
             Cmd::DeclClasse {
@@ -367,11 +391,10 @@ impl Interpretador {
                     campos_registro: None,
                     eh_enum: false,
                 });
-                amb.borrow_mut()
-                    .definir(nome.clone(), Valor::Classe(classe), false);
+                self.declarar(amb, nome, Valor::Classe(classe), false, span)?;
                 Ok(Fluxo::Segue)
             }
-            Cmd::DeclRegistro { nome, campos, .. } => {
+            Cmd::DeclRegistro { nome, campos, span } => {
                 let classe = Rc::new(ClasseKaju {
                     nome: nome.clone(),
                     construtor: None,
@@ -382,12 +405,13 @@ impl Interpretador {
                     campos_registro: Some(campos.clone()),
                     eh_enum: false,
                 });
-                amb.borrow_mut()
-                    .definir(nome.clone(), Valor::Classe(classe), false);
+                self.declarar(amb, nome, Valor::Classe(classe), false, span)?;
                 Ok(Fluxo::Segue)
             }
             Cmd::DeclEnum {
-                nome, variantes, ..
+                nome,
+                variantes,
+                span,
             } => {
                 let classe = Rc::new(ClasseKaju {
                     nome: nome.clone(),
@@ -409,19 +433,18 @@ impl Interpretador {
                     })));
                     classe.campos_estaticos.borrow_mut().insert(v.clone(), obj);
                 }
-                amb.borrow_mut()
-                    .definir(nome.clone(), Valor::Classe(classe), false);
+                self.declarar(amb, nome, Valor::Classe(classe), false, span)?;
                 Ok(Fluxo::Segue)
             }
             Cmd::DeclVarMulti {
                 nomes,
                 valores,
                 constante,
-                ..
+                span,
             } => {
                 let vals = self.valores_multiplos(valores, amb, nomes.len())?;
                 for (nome, v) in nomes.iter().zip(vals) {
-                    amb.borrow_mut().definir(nome.clone(), v, *constante);
+                    self.declarar(amb, nome, v, *constante, span)?;
                 }
                 Ok(Fluxo::Segue)
             }
@@ -1102,6 +1125,22 @@ impl Interpretador {
             } => {
                 let base = self.avaliar(alvo, amb)?;
                 let v = self.avaliar(valor, amb)?;
+                let classe = match &base {
+                    Valor::Objeto(obj) => Some(obj.borrow().classe.clone()),
+                    Valor::Classe(c) => Some(c.clone()),
+                    _ => None,
+                };
+                if let Some(c) = classe.filter(|c| c.eh_enum) {
+                    return Err(Diagnostico::novo(
+                        "K009",
+                        format!("os valores do enum '{}' são fixos", c.nome),
+                        span.clone(),
+                    )
+                    .com_rotulo("não dá para alterar um enum")
+                    .com_ajuda(
+                        "para guardar um valor que muda, use uma variável ou um 'registro'",
+                    ));
+                }
                 match base {
                     Valor::Objeto(obj) => {
                         obj.borrow_mut().campos.insert(membro.clone(), v.clone());

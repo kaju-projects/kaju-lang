@@ -1,6 +1,7 @@
 //! Analisador léxico: transforma o código-fonte em uma sequência de tokens.
 
 use crate::erros::Diagnostico;
+use crate::fontes;
 use crate::token::{Span, TipoToken, Token, palavra_chave};
 
 pub struct Lexer {
@@ -8,16 +9,37 @@ pub struct Lexer {
     pos: usize,
     linha: usize,
     coluna: usize,
+    /// Número da fonte, para os erros saberem de onde vieram.
+    numero: u32,
 }
 
 impl Lexer {
     pub fn novo(fonte: &str) -> Self {
         Lexer {
-            fonte: fonte.chars().collect(),
+            fonte: fontes::sem_bom(fonte).chars().collect(),
             pos: 0,
             linha: 1,
             coluna: 1,
+            numero: 0,
         }
+    }
+
+    /// Registra a fonte com um nome, que os erros vão mostrar.
+    pub fn com_nome(nome: &str, fonte: &str) -> Self {
+        let mut lexer = Lexer::novo(fonte);
+        lexer.numero = fontes::registrar(nome, fonte);
+        lexer
+    }
+
+    /// Um trecho de outra fonte, que começa na posição dada.
+    pub fn trecho(codigo: &str, numero: u32, linha: usize, coluna: usize) -> Self {
+        let mut lexer = Lexer::novo(codigo);
+        (lexer.numero, lexer.linha, lexer.coluna) = (numero, linha, coluna);
+        lexer
+    }
+
+    fn span(&self, linha: usize, coluna: usize, comprimento: usize) -> Span {
+        Span::novo(linha, coluna, comprimento).da_fonte(self.numero)
     }
 
     fn fim(&self) -> bool {
@@ -49,13 +71,17 @@ impl Lexer {
     pub fn tokenizar(&mut self) -> Result<Vec<Token>, Diagnostico> {
         let mut tokens = Vec::new();
         loop {
+            let linha = self.linha;
             self.pular_espacos_e_comentarios()?;
+            let quebra = self.linha != linha;
             if self.fim() {
-                let span = Span::novo(self.linha, self.coluna, 1);
+                let span = self.span(self.linha, self.coluna, 1);
                 tokens.push(Token::novo(TipoToken::FimDeArquivo, String::new(), span));
                 break;
             }
-            tokens.push(self.proximo_token()?);
+            let mut token = self.proximo_token()?;
+            token.quebra = quebra;
+            tokens.push(token);
         }
         Ok(tokens)
     }
@@ -81,7 +107,7 @@ impl Lexer {
                         return Err(Diagnostico::novo(
                             "K102",
                             "comentário de bloco não foi fechado",
-                            Span::novo(ini_linha, ini_coluna, 2),
+                            self.span(ini_linha, ini_coluna, 2),
                         )
                         .com_rotulo("este /* nunca é fechado")
                         .com_ajuda("feche o comentário com */"));
@@ -186,7 +212,7 @@ impl Lexer {
                     return Err(Diagnostico::novo(
                         "K101",
                         "caractere '!' inesperado",
-                        Span::novo(ini_linha, ini_coluna, 1),
+                        self.span(ini_linha, ini_coluna, 1),
                     )
                     .com_rotulo("aqui")
                     .com_ajuda("para 'diferente de', use '!='; para negação lógica, use 'nao'"));
@@ -218,13 +244,13 @@ impl Lexer {
                 return Err(Diagnostico::novo(
                     "K101",
                     format!("caractere '{}' inesperado", outro),
-                    Span::novo(ini_linha, ini_coluna, 1),
+                    self.span(ini_linha, ini_coluna, 1),
                 )
                 .com_rotulo("não faz parte da linguagem kaju aqui"));
             }
         };
 
-        let span = Span::novo(ini_linha, ini_coluna, comprimento);
+        let span = self.span(ini_linha, ini_coluna, comprimento);
         Ok(Token::novo(tipo, c.to_string(), span))
     }
 
@@ -258,7 +284,7 @@ impl Lexer {
             }
         }
         let lexema: String = self.fonte[inicio..self.pos].iter().collect();
-        let span = Span::novo(linha, coluna, lexema.chars().count());
+        let span = self.span(linha, coluna, lexema.chars().count());
         // Inteiro se não tem ponto E cabe em i64; senão vira decimal.
         let tipo = if !eh_decimal {
             match lexema.parse::<i64>() {
@@ -284,7 +310,7 @@ impl Lexer {
                 return Err(Diagnostico::novo(
                     "K103",
                     "texto não foi fechado com aspas",
-                    Span::novo(linha, coluna, 1),
+                    self.span(linha, coluna, 1),
                 )
                 .com_rotulo("o texto começa aqui e nunca fecha")
                 .com_ajuda("feche o texto com \" no fim da linha"));
@@ -311,7 +337,7 @@ impl Lexer {
             }
         }
         let comprimento = self.coluna.saturating_sub(coluna);
-        let span = Span::novo(linha, coluna, comprimento.max(1));
+        let span = self.span(linha, coluna, comprimento.max(1));
         Ok(Token::novo(
             TipoToken::Texto(conteudo.clone()),
             conteudo,
@@ -327,11 +353,12 @@ impl Lexer {
         let mut pedacos: Vec<Pedaco> = Vec::new();
         let mut lit = String::new();
 
+        let numero = self.numero;
         let nao_fechado = |l: usize, c: usize| {
             Diagnostico::novo(
                 "K104",
                 "texto interpolado não foi fechado",
-                Span::novo(l, c, 2),
+                Span::novo(l, c, 2).da_fonte(numero),
             )
             .com_rotulo("começa aqui e nunca fecha")
             .com_ajuda("feche com \" na mesma linha")
@@ -373,6 +400,7 @@ impl Lexer {
                     pedacos.push(Pedaco::Lit(std::mem::take(&mut lit)));
                 }
                 // coleta o código até o '}' correspondente (ciente de strings e aninhamento)
+                let (cod_linha, cod_coluna) = (self.linha, self.coluna);
                 let mut cod = String::new();
                 let mut prof = 1;
                 let mut em_texto = false;
@@ -381,7 +409,7 @@ impl Lexer {
                         return Err(Diagnostico::novo(
                             "K104",
                             "'{' não foi fechado na interpolação",
-                            Span::novo(self.linha, self.coluna, 1),
+                            self.span(self.linha, self.coluna, 1),
                         )
                         .com_rotulo("faltou '}'"));
                     }
@@ -414,7 +442,7 @@ impl Lexer {
                     cod.push(d);
                     self.avancar();
                 }
-                pedacos.push(Pedaco::Cod(cod));
+                pedacos.push(Pedaco::Cod(cod, cod_linha, cod_coluna));
                 continue;
             }
             if c == '}' {
@@ -427,7 +455,7 @@ impl Lexer {
                 return Err(Diagnostico::novo(
                     "K104",
                     "'}' inesperado na interpolação",
-                    Span::novo(self.linha, self.coluna, 1),
+                    self.span(self.linha, self.coluna, 1),
                 )
                 .com_ajuda("para uma chave literal, use '}}'"));
             }
@@ -439,7 +467,7 @@ impl Lexer {
             pedacos.push(Pedaco::Lit(lit));
         }
         let comprimento = self.coluna.saturating_sub(coluna).max(2);
-        let span = Span::novo(linha, coluna, comprimento);
+        let span = self.span(linha, coluna, comprimento);
         Ok(Token::novo(
             TipoToken::TextoInterp(pedacos),
             String::new(),
@@ -453,7 +481,7 @@ impl Lexer {
             self.avancar();
         }
         let lexema: String = self.fonte[inicio..self.pos].iter().collect();
-        let span = Span::novo(linha, coluna, lexema.chars().count());
+        let span = self.span(linha, coluna, lexema.chars().count());
         let tipo =
             palavra_chave(&lexema).unwrap_or_else(|| TipoToken::Identificador(lexema.clone()));
         Token::novo(tipo, lexema, span)

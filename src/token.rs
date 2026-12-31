@@ -7,6 +7,8 @@ pub struct Span {
     pub linha: usize,
     pub coluna: usize,
     pub comprimento: usize,
+    /// Número da fonte (ver `fontes.rs`); zero quando não há.
+    pub fonte: u32,
 }
 
 impl Span {
@@ -15,7 +17,13 @@ impl Span {
             linha,
             coluna,
             comprimento,
+            fonte: 0,
         }
+    }
+
+    pub fn da_fonte(mut self, fonte: u32) -> Self {
+        self.fonte = fonte;
+        self
     }
 }
 
@@ -23,7 +31,8 @@ impl Span {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pedaco {
     Lit(String),
-    Cod(String),
+    /// Código e a posição (linha e coluna) onde ele começa.
+    Cod(String, usize, usize),
 }
 
 /// Tipo (categoria) de um token.
@@ -132,11 +141,18 @@ pub struct Token {
     pub tipo: TipoToken,
     pub lexema: String,
     pub span: Span,
+    /// Há quebra de linha entre o token anterior e este.
+    pub quebra: bool,
 }
 
 impl Token {
     pub fn novo(tipo: TipoToken, lexema: String, span: Span) -> Self {
-        Token { tipo, lexema, span }
+        Token {
+            tipo,
+            lexema,
+            span,
+            quebra: false,
+        }
     }
 }
 
