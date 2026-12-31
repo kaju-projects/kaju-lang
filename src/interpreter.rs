@@ -1,7 +1,7 @@
 //! Interpretador tree-walking: percorre a AST e executa o programa.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -2139,6 +2139,48 @@ impl Interpretador {
     /// formatadas recursivamente, então uma lista de objetos também respeita o
     /// `paraTexto` de cada item.
     fn exibir(&mut self, v: &Valor, span: &Span) -> Result<String, Diagnostico> {
+        self.exibir_em(v, span, &mut HashSet::new())
+    }
+
+    /// `abertos` guarda as coleções e objetos que estão sendo escritos, para
+    /// parar nos ciclos em vez de recursar para sempre.
+    fn exibir_em(
+        &mut self,
+        v: &Valor,
+        span: &Span,
+        abertos: &mut HashSet<usize>,
+    ) -> Result<String, Diagnostico> {
+        if pilha::quase_cheia() {
+            return Err(Diagnostico::novo(
+                "K232",
+                "limite de recursão excedido ao converter um valor em texto",
+                span.clone(),
+            )
+            .com_rotulo("estrutura aninhada fundo demais"));
+        }
+        let id = v.endereco();
+        if let Some(id) = id {
+            if !abertos.insert(id) {
+                return Ok(match v {
+                    Valor::Lista(_) => "[...]".to_string(),
+                    Valor::Dicionario(_) => "{...}".to_string(),
+                    _ => v.para_texto(),
+                });
+            }
+        }
+        let texto = self.formatar(v, span, abertos);
+        if let Some(id) = id {
+            abertos.remove(&id);
+        }
+        texto
+    }
+
+    fn formatar(
+        &mut self,
+        v: &Valor,
+        span: &Span,
+        abertos: &mut HashSet<usize>,
+    ) -> Result<String, Diagnostico> {
         match v {
             Valor::Objeto(o) => {
                 let metodo = o.borrow().classe.buscar_metodo("paraTexto");
@@ -2148,7 +2190,7 @@ impl Interpretador {
                         // Evita recursão infinita se paraTexto devolver o próprio objeto.
                         return Ok(match r {
                             Valor::Objeto(_) => r.para_texto(),
-                            outro => self.exibir(&outro, span)?,
+                            outro => self.exibir_em(&outro, span, abertos)?,
                         });
                     }
                 }
@@ -2170,7 +2212,7 @@ impl Interpretador {
                     let mut partes = Vec::with_capacity(campos.len());
                     for c in &campos {
                         let val = o.borrow().campos.get(c).cloned().unwrap_or(Valor::Nulo);
-                        partes.push(self.exibir(&val, span)?);
+                        partes.push(self.exibir_em(&val, span, abertos)?);
                     }
                     return Ok(format!("{}({})", nome, partes.join(", ")));
                 }
@@ -2180,7 +2222,7 @@ impl Interpretador {
                 let itens = l.borrow().clone();
                 let mut partes = Vec::with_capacity(itens.len());
                 for item in &itens {
-                    partes.push(self.exibir(item, span)?);
+                    partes.push(self.exibir_em(item, span, abertos)?);
                 }
                 Ok(format!("[{}]", partes.join(", ")))
             }
@@ -2190,7 +2232,8 @@ impl Interpretador {
                 chaves.sort();
                 let mut partes = Vec::with_capacity(chaves.len());
                 for c in chaves {
-                    partes.push(format!("\"{}\": {}", c, self.exibir(&mapa[c], span)?));
+                    let texto = self.exibir_em(&mapa[c], span, abertos)?;
+                    partes.push(format!("\"{c}\": {texto}"));
                 }
                 Ok(format!("{{{}}}", partes.join(", ")))
             }

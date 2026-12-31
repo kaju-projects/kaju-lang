@@ -1413,3 +1413,44 @@ fn aninhamento_moderado_continua_valendo() {
     assert!(ok, "stderr: {err}");
     assert_eq!(out, "1\n4000\n");
 }
+
+#[test]
+fn estruturas_ciclicas_nao_derrubam_o_processo() {
+    let (out, err, ok) = rodar(
+        r#"
+        var a = [1]
+        a.adicione(a)
+        var d = {"n": 1}
+        d["eu"] = d
+        escreva(a)
+        escreva(paraTexto(a))
+        escreva($"v={d}")
+        escreva([a].junte(","))
+        var b = [1]
+        b.adicione(b)
+        escreva(a == b, a != b, a == [1, 2])
+        var c = {"n": 1}
+        c["eu"] = c
+        escreva(d == c)
+        registro No(prox)
+        var r = No(nulo)
+        r.prox = r
+        var s = No(nulo)
+        s.prox = s
+        escreva(r)
+        escreva(r == s)
+        var x = [0]
+        escreva([x, x])
+        tente { paraJSON(a) } capture (erro) { escreva(erro.mensagem) }
+        tente { paraJSON(d) } capture (erro) { escreva(erro.codigo) }
+        escreva(paraJSON([x, x]))
+    "#,
+    );
+    assert!(ok, "stderr: {err}");
+    assert_eq!(
+        out,
+        "[1, [...]]\n[1, [...]]\nv={\"eu\": {...}, \"n\": 1}\n[1, [...]]\n\
+         verdadeiro falso falso\nverdadeiro\nNo(<objeto No>)\nverdadeiro\n[[0], [0]]\n\
+         'paraJSON': a estrutura contém a si mesma e não pode virar JSON\nK203\n[[0],[0]]\n"
+    );
+}

@@ -1,10 +1,11 @@
 //! Funções embutidas (biblioteca padrão global) — ver a especificação.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ambiente::Ambiente;
+use crate::pilha;
 use crate::valor::{Nativa, Valor};
 
 /// Registra todas as funções embutidas no ambiente global.
@@ -393,13 +394,21 @@ fn civil_de_dias(dias: i64) -> (i64, i64, i64) {
 // ---- JSON ----
 
 fn para_json(args: Vec<Valor>) -> Result<Valor, String> {
-    let v = valor_para_json(um_argumento("paraJSON", &args)?)?;
+    let v = valor_para_json(um_argumento("paraJSON", &args)?, &mut HashSet::new())?;
     Ok(Valor::Texto(v.to_string()))
 }
 
-fn valor_para_json(v: &Valor) -> Result<serde_json::Value, String> {
+/// `abertos` guarda as coleções em conversão, para recusar ciclos.
+fn valor_para_json(v: &Valor, abertos: &mut HashSet<usize>) -> Result<serde_json::Value, String> {
     use serde_json::Value;
-    Ok(match v {
+    if pilha::quase_cheia() {
+        return Err("'paraJSON': estrutura aninhada fundo demais".into());
+    }
+    let id = v.endereco();
+    if id.is_some_and(|id| !abertos.insert(id)) {
+        return Err("'paraJSON': a estrutura contém a si mesma e não pode virar JSON".into());
+    }
+    let json = match v {
         Valor::Inteiro(i) => Value::from(*i),
         // Inteiro grande não cabe num número JSON exato; serializa como f64 (aprox.).
         Valor::GrandeInteiro(n) => {
@@ -421,14 +430,14 @@ fn valor_para_json(v: &Valor) -> Result<serde_json::Value, String> {
         Valor::Lista(l) => {
             let mut arr = Vec::new();
             for it in l.borrow().iter() {
-                arr.push(valor_para_json(it)?);
+                arr.push(valor_para_json(it, abertos)?);
             }
             Value::Array(arr)
         }
         Valor::Dicionario(d) => {
             let mut mapa = serde_json::Map::new();
             for (k, val) in d.borrow().iter() {
-                mapa.insert(k.clone(), valor_para_json(val)?);
+                mapa.insert(k.clone(), valor_para_json(val, abertos)?);
             }
             Value::Object(mapa)
         }
@@ -438,7 +447,11 @@ fn valor_para_json(v: &Valor) -> Result<serde_json::Value, String> {
                 outro.tipo_nome()
             ));
         }
-    })
+    };
+    if let Some(id) = id {
+        abertos.remove(&id);
+    }
+    Ok(json)
 }
 
 fn de_json(args: Vec<Valor>) -> Result<Valor, String> {
