@@ -10,6 +10,8 @@ Todo dado em um programa kaju é um **valor**, e todo valor tem um **tipo**. A f
 | `lista` | Sequência ordenada de valores | `[1, 2, 3]` |
 | `dicionario` | Mapa de chaves para valores | `{"nome": "Ana"}` |
 | `funcao` | Uma função | `funcao(x) { retorne x }` |
+| `classe` | Molde de objetos, inclusive um `enum` | `classe Gato { }` |
+| `objeto` | Instância de classe, registro ou variante de enum | `novo Gato()` |
 | `nulo` | Ausência de valor | `nulo` |
 
 ```kaju

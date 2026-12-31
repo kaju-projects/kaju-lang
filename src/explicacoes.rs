@@ -340,7 +340,8 @@ Correto:
             "\
 K021 — 'escolha' mal formado
 
-Dentro de 'escolha' só cabem 'caso' (com um ou mais valores) e um 'padrao'.
+Dentro de 'escolha' só cabem 'caso' (com um ou mais padrões e, se quiser, uma
+guarda 'se condicao') e um 'padrao'.
 
 Errado:
     escolha n {
@@ -483,11 +484,11 @@ Veja também: K205."
 K203 — erro numa função embutida
 
 Uma função da biblioteca padrão recebeu algo inesperado (tipo ou quantidade de
-argumentos errada). A mensagem do diagnóstico detalha o que a função esperava.
+argumentos errados). A mensagem do diagnóstico detalha o que a função esperava.
 
 Errado:
     raiz(\"nove\")       // raiz espera um número
-    maiusculas()        // faltou o texto
+    raiz()              // faltou o número
 
 Correto:
     raiz(9)

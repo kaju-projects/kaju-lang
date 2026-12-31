@@ -44,8 +44,8 @@ manga: R$ 7
 - **Funções de primeira classe:** closures, parâmetros padrão, argumentos nomeados, variádicos (`...resto`) e encadeamento com `|>`.
 - **Orientação a objetos:** classes, herança (`herda`), chamadas à superclasse (`base.metodo()`), membros estáticos, `registro` para dados e `enum`.
 - **Padrões no `escolha`:** valores, listas, dicionários e guardas com `se`.
-- **Coleções com métodos encadeáveis:** `.mapeie`, `.filtre`, `.ordene`, `.reduza`, além de fatiamento (`lista[1:3]`) e espalhamento (`[...a, ...b]`).
-- **Números sem surpresa:** inteiros exatos de qualquer tamanho e decimais no mesmo tipo `numero`.
+- **Coleções com métodos:** `.mapeie`, `.filtre`, `.reduza` e `.junte` se encadeiam, com fatiamento (`lista[1:3]`) e espalhamento (`[...a, ...b]`).
+- **Um tipo `numero`:** inteiros exatos de qualquer tamanho e decimais, sem tipos separados.
 - **Nulos sem susto:** `?.` só acessa se não for nulo e `??` dá um valor padrão.
 - **Exceções e módulos:** `tente` / `capture` / `finalmente`, `lance` e `importe "arquivo.kaju" como m`.
 - **Testes embutidos:** `afirme(...)` e o comando `kaju teste`.
