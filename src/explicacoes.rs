@@ -388,7 +388,7 @@ Correto:
 
         "K024" => {
             "\
-K024 — código aninhado fundo demais
+K024: código aninhado fundo demais
 
 O programa tem níveis demais, um dentro do outro (parênteses, listas, blocos,
 'senaose' ou uma cadeia enorme de operadores). O limite é de 5000 níveis. Isso
@@ -935,7 +935,7 @@ Veja também: K230."
 
         "K232" => {
             "\
-K232 — limite de recursão excedido
+K232: limite de recursão excedido
 
 Há chamadas demais em andamento ao mesmo tempo. O mais comum é uma função que
 chama a si mesma sem nunca chegar a um caso base. Também acontece quando um
